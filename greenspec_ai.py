@@ -17,6 +17,7 @@ def generate_gemini_text(
     api_key: str,
     model: str = DEFAULT_GEMINI_MODEL,
     client_factory: Optional[Callable[..., object]] = None,
+    timeout_seconds: float = 25.0,
 ) -> str:
     """Generate text with Gemini and return the response's output_text.
 
@@ -38,6 +39,8 @@ def generate_gemini_text(
         raise ValueError("A Gemini API key is required.")
     if not isinstance(model, str) or not model.strip():
         raise ValueError("A Gemini model identifier is required.")
+    if not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
+        raise ValueError("timeout_seconds must be a positive number.")
 
     if client_factory is None:
         try:
@@ -50,9 +53,13 @@ def generate_gemini_text(
         client_factory = genai.Client
 
     client = client_factory(api_key=api_key.strip())
+    # `timeout` is a wall-clock budget for the complete Interactions API call.
+    # Disabling automatic continuation avoids unexpectedly long multi-hop outputs.
     interaction = client.interactions.create(
         model=model.strip(),
         input=prompt.strip(),
+        timeout=float(timeout_seconds),
+        automatic_continuation=False,
     )
     answer = getattr(interaction, "output_text", "")
     if not isinstance(answer, str) or not answer.strip():

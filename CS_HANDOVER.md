@@ -40,3 +40,7 @@
 - Formal regulatory sign-off, engineering approval, full material database validation and the final 10-product test report.
 
 The application is a locally runnable, deployment-ready prototype. Do not describe the demo ratings or draft catalogue as validated research.
+
+
+## Performance / UX adjustment
+- The product assessment now renders its scorecard, charts, regulatory guidance and exports before making any live Gemini request. Gemini is invoked only through a separate **Generate Gemini recommendations** button. The Interactions API call has a 25-second wall-clock timeout and falls back to local guidance if it fails or times out.

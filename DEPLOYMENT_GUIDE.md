@@ -47,3 +47,7 @@ Never put the key in source code, GitHub, the README, or a group chat. Streamlit
 - If Gemini is configured, use Test Gemini connection and run one sample assessment; confirm the response is labelled Gemini API. Otherwise, confirm the rule-based fallback is labelled honestly.
 
 Official deployment instructions: [Streamlit Community Cloud — Deploy your app](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy).
+
+
+## Assessment performance behaviour
+The assessment results render immediately using local calculations and rule-based guidance. Live Gemini is a separate optional action under Improvement ideas. This avoids blocking the initial assessment while the remote API responds. Gemini requests time out after approximately 25 seconds and leave local guidance available.

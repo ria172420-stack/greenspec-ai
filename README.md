@@ -10,6 +10,7 @@ A Streamlit decision-support prototype for exploring construction-material optio
 - **Missing-data handling**: incomplete ratings show `Score pending`; invalid non-numeric or out-of-range ratings are rejected.
 - **Separate raw research log**: historical UK cradle-to-gate values for the three concrete pilot variants are shown separately from synthetic demo ratings.
 - **AI suggestions**: optional Google Gemini API integration using the official `google-genai` Python SDK and Interactions API. Without a key, the app uses clearly labelled local rule-based prompts and makes no API request.
+- **Responsive assessment flow**: product scores, charts, regulatory screening and reports appear first using local processing. Live Gemini recommendations run only when the user clicks a separate button and the API call has a 25-second total timeout; local guidance remains available if Gemini is slow or unavailable.
 - **Regulatory relevance guide** for UAE, Dubai, EU and international LCA/EPD standards, with source links and applicability caveats.
 - **PDF and JSON exports**, materials catalogue export, research log export, regulatory reference export, and a small optional session-only usability feedback form.
 - **Unit tests** for scoring, data completeness, material catalogue and fallback suggestions.
