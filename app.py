@@ -26,7 +26,10 @@ from greenspec_core import (
     data_status_label,
     rule_based_suggestions,
 )
-from greenspec_ai import DEFAULT_GEMINI_MODEL, generate_gemini_text
+from greenspec_ai import (DEFAULT_GEMINI_MODEL, REQUEST_TIMEOUT, generate_gemini_text,
+    classify_error, input_snapshot, fingerprint, invalidate_changed, request_recommendations)
+
+from greenspec_assessment import build_assessment, build_pdf_report, regulatory_subset
 
 ROOT = Path(__file__).resolve().parent
 MATERIALS_FILE = ROOT / "materials.csv"
@@ -111,7 +114,7 @@ def find_api_key():
             key = secret_key.strip()
     except Exception:
         pass
-    return key
+    return "" if key in ("paste-your-own-gemini-api-key-here", "your-real-gemini-api-key") else key
 
 
 def find_gemini_model():
@@ -123,162 +126,7 @@ def find_gemini_model():
             model = secret_model.strip()
     except Exception:
         pass
-    return model or DEFAULT_GEMINI_MODEL
-
-
-def ai_suggestions(product: str, material: str, variant: str, process: str, market: str, raw_context: str, design_context: str, goals: list[str], use_live: bool, timeout_seconds: float = 25.0):
-    key = find_api_key()
-    if use_live and key:
-        model = find_gemini_model()
-        prompt = f"""Prepare a concise preliminary sustainable design review.
-Product: {product}
-Material: {material} — {variant}
-Process: {process}
-Target market: {market}
-Available source context: {raw_context}
-User design context: {design_context or 'Not supplied'}
-Improvement priorities: {', '.join(goals) if goals else 'Not specified'}
-
-Return:
-1. Two practical material/process improvement options.
-2. One likely environmental benefit for each, written qualitatively unless source data supports a number.
-3. One technical trade-off and validation check for each.
-4. Three questions the project team should ask its supplier/engineer.
-5. A short caution explaining what is not known.
-
-Rules: do not invent environmental figures, ratings, EPDs, certifications or legal conclusions. Do not claim legal compliance. Explicitly distinguish general guidance from verified data. For construction products, note that alternatives must meet intended strength, safety, durability, fire, moisture and code requirements. Do not derive scores from the available raw carbon/energy values. Keep it readable and practical."""
-        try:
-            answer = generate_gemini_text(prompt, key, model=model, timeout_seconds=timeout_seconds)
-            return answer, f"Gemini API · {model}"
-        except Exception as exc:
-            fallback = rule_based_suggestions(material, process, product)
-            text = format_rule_suggestions(fallback)
-            # Show a concise diagnostic without ever echoing the configured key.
-            detail = str(exc).replace(key, "[API KEY REDACTED]").replace("\n", " ").strip()[:220]
-            diagnostic = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
-            return text + f"\n\nGemini API request failed ({diagnostic}). Showing local rule-based guidance instead.", "Local fallback · Gemini unavailable"
-    fallback = rule_based_suggestions(material, process, product)
-    return format_rule_suggestions(fallback), "Rule-based guidance · no live AI request"
-
-
-def format_rule_suggestions(items):
-    parts = ["These are practical prompts for further review, not verified impact claims or live AI output."]
-    for i, item in enumerate(items, 1):
-        parts.append(f"\n{i}. {item['title']}\nPotential direction: {item['why']}\nEngineering / evidence check: {item['check']}")
-    return "\n".join(parts)
-
-
-def regulatory_subset(regs: pd.DataFrame, market: str) -> pd.DataFrame:
-    if market == "UAE — Dubai":
-        return regs[regs["jurisdiction"].isin(["United Arab Emirates", "International"])]
-    if market == "UAE — Other emirate":
-        return regs[regs["jurisdiction"].isin(["United Arab Emirates", "International"]) & ~regs["title"].str.contains("Al Sa'fat", case=False, na=False)]
-    if market == "European Union":
-        return regs[regs["jurisdiction"].isin(["European Union", "International"])]
-    return regs[regs["jurisdiction"].eq("International")]
-
-
-def raw_context_for(row: pd.Series) -> str:
-    bits = []
-    raw_fields = [
-        ("carbon_kg_co2_per_kg", "Historical reference embodied carbon", "kg CO2/kg"),
-        ("energy_mj_per_kg", "Historical reference embodied energy", "MJ/kg"),
-        ("water_l_per_kg", "Water use reference", "L/kg"),
-        ("waste_kg_per_kg", "Waste reference", "kg/kg"),
-    ]
-    for key, label, unit in raw_fields:
-        value = row.get(key)
-        if pd.notna(value):
-            bits.append(f"{label}: {value} {unit}")
-    for key, label in (("life_cycle_boundary", "Boundary"), ("geography", "Geography"), ("reference_year", "Reference year")):
-        value = row.get(key)
-        if pd.notna(value) and str(value).strip():
-            bits.append(f"{label}: {value}")
-    if not bits:
-        bits.append("No material-specific numeric environmental data supplied for this entry.")
-    return "; ".join(bits)
-
-
-def build_pdf_report(result: dict) -> bytes:
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=17*mm, leftMargin=17*mm, topMargin=16*mm, bottomMargin=16*mm)
-    styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name="GSBody", parent=styles["BodyText"], fontName="Helvetica", fontSize=8.5, leading=12, textColor=colors.HexColor("#31463b"), spaceAfter=4))
-    styles.add(ParagraphStyle(name="GSSub", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=12, leading=15, textColor=colors.HexColor("#1f6047"), spaceBefore=10, spaceAfter=6))
-    styles.add(ParagraphStyle(name="GSSmall", parent=styles["BodyText"], fontSize=7, leading=9, textColor=colors.HexColor("#67776e")))
-    story = [
-        Paragraph("GREENSPEC AI", ParagraphStyle(name="GSHero", parent=styles["Title"], fontName="Helvetica-Bold", textColor=colors.HexColor("#184c38"), fontSize=22, leading=25)),
-        Paragraph("Sustainable Product Design Review", styles["Heading2"]),
-        Paragraph(f"Generated {escape(date.today().isoformat())} · Initial construction-material scope", styles["GSSmall"]),
-        Spacer(1, 8),
-    ]
-    if result.get("is_demo"):
-        story.append(Paragraph("DEMO DATA — SYNTHETIC TEST RATINGS. NOT VERIFIED SUSTAINABILITY RESULTS.", ParagraphStyle(name="GSDemo", parent=styles["Heading2"], textColor=colors.HexColor("#955b00"), fontSize=10)))
-    status = data_status_label(result.get("data_status", ""))
-    score = f"{result['score']:.1f}/100" if result.get("score") is not None else "Score pending — missing rating inputs"
-    rows = [
-        ["Assessment field", "Result"],
-        ["Product", result.get("product", "")],
-        ["Selected material", f"{result.get('material', '')} — {result.get('variant', '')}"],
-        ["Process", result.get("process", "")],
-        ["Target market", result.get("market", "")],
-        ["Rating data status", status],
-        ["Provisional material index", score],
-        ["Carbon rating", f"{result.get('carbon', '')}/10" if pd.notna(result.get('carbon')) else "Pending"],
-        ["Recyclability rating", f"{result.get('recyclability', '')}/10" if pd.notna(result.get('recyclability')) else "Pending"],
-        ["Energy rating", f"{result.get('energy', '')}/10" if pd.notna(result.get('energy')) else "Pending"],
-    ]
-    table = Table([[Paragraph(escape(str(c)), styles["GSBody"]) for c in row] for row in rows], colWidths=[48*mm, 122*mm], repeatRows=1)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0,0),(-1,0), colors.HexColor("#1f6047")),
-        ("TEXTCOLOR", (0,0),(-1,0), colors.white),
-        ("GRID", (0,0),(-1,-1), .35, colors.HexColor("#d6e1d7")),
-        ("ROWBACKGROUNDS", (0,1),(-1,-1), [colors.white, colors.HexColor("#f3f7f0")]),
-        ("VALIGN", (0,0),(-1,-1), "TOP"),
-        ("LEFTPADDING", (0,0),(-1,-1), 7), ("RIGHTPADDING", (0,0),(-1,-1), 7),
-        ("TOPPADDING", (0,0),(-1,-1), 5), ("BOTTOMPADDING", (0,0),(-1,-1), 5),
-    ]))
-    story.extend([table, Paragraph("Raw source indicators", styles["GSSub"])])
-    raw_rows = [["Metric", "Value", "Context"]]
-    raw_rows.append(["Embodied carbon", f"{result.get('raw_carbon') if result.get('raw_carbon') is not None else 'Not supplied'} kg CO2/kg", "Historical source value; not a final design comparison"])
-    raw_rows.append(["Embodied energy", f"{result.get('raw_energy') if result.get('raw_energy') is not None else 'Not supplied'} MJ/kg", "Historical source value; not a final design comparison"])
-    raw_rows.append(["Water consumption", f"{result.get('raw_water') if result.get('raw_water') is not None else 'Not supplied'} L/kg", "Blank values remain unknown; do not treat as zero"])
-    raw_rows.append(["Waste generation", f"{result.get('raw_waste') if result.get('raw_waste') is not None else 'Not supplied'} kg/kg", "Blank values remain unknown; do not treat as zero"])
-    raw_rows.append(["Boundary / geography / year", result.get("raw_scope", "Not supplied"), "Check comparability before use"])
-    rawtable = Table([[Paragraph(escape(str(c)), styles["GSBody"]) for c in row] for row in raw_rows], colWidths=[40*mm, 48*mm, 82*mm])
-    rawtable.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e7f0e6")),("GRID",(0,0),(-1,-1),.35,colors.HexColor("#d6e1d7")),("VALIGN",(0,0),(-1,-1),"TOP"),("PADDING",(0,0),(-1,-1),6)]))
-    story.append(rawtable)
-    if result.get("source"):
-        if result.get("source_url"):
-            story.append(Paragraph(f'Raw data source: <link href="{escape(str(result.get("source_url")))}" color="#1f7658">{escape(str(result.get("source")))}</link>', styles["GSSmall"]))
-        else:
-            story.append(Paragraph(f"Raw data source: {escape(str(result.get('source')))}", styles["GSSmall"]))
-    story.append(Paragraph("Design improvement guidance", styles["GSSub"]))
-    story.append(Paragraph(escape(result.get("ai_source", "")), styles["GSSmall"]))
-    for line in result.get("ai_text", "").splitlines():
-        if line.strip():
-            story.append(Paragraph(escape(line), styles["GSBody"]))
-    story.append(Paragraph("Regulatory relevance screening", styles["GSSub"]))
-    for reg in result.get("regulatory_rows", []):
-        story.append(KeepTogether([
-            Paragraph(f"<b>{escape(reg.get('title',''))}</b>", styles["GSBody"]),
-            Paragraph(escape(reg.get("applicability", "")), styles["GSBody"]),
-            Paragraph(f'Source: <link href="{escape(reg.get("source_url", ""))}" color="#1f7658">{escape(reg.get("source_name", "official reference"))}</link>', styles["GSSmall"]),
-            Spacer(1, 4),
-        ]))
-    story.append(Paragraph("Important limitations", styles["GSSub"]))
-    limitations = (
-        "This report is a preliminary decision-support output, not a formal life-cycle assessment, "
-        "environmental product declaration, certification, legal opinion or regulatory compliance determination. "
-        "The supplied 1–10 ratings are synthetic demo inputs until replaced and approved by the project team. "
-        "Raw carbon and energy references supplied for three concrete variants are historical UK cradle-to-gate "
-        "values from 2011 and require engineering review. Missing indicators remain unknown, not zero. "
-        "AI/rule-based recommendations require technical validation and comparable product-specific evidence. "
-        "Regulatory applicability depends on product family, use, market, entity and current implementing requirements."
-    )
-    story.append(Paragraph(escape(limitations), styles["GSBody"]))
-    doc.build(story)
-    return buffer.getvalue()
+    return (model or DEFAULT_GEMINI_MODEL).removeprefix("models/")
 
 
 def hero():
@@ -316,6 +164,14 @@ except Exception as exc:
 materials["display_name"] = materials.apply(lambda r: f"{r['material']} — {r['variant']}", axis=1)
 materials["score"] = materials.apply(lambda r: calculate_score(r["carbon_score"], r["recyclability_score"], r["energy_score"]), axis=1)
 key_available = bool(find_api_key())
+active_model = find_gemini_model()
+# Reset connection status if deployment credentials/model change; never store the key itself.
+import hashlib
+config_id = hashlib.sha256((find_api_key() + "\0" + active_model).encode()).hexdigest()
+if st.session_state.get("gemini_config_id") != config_id:
+    st.session_state["gemini_config_id"] = config_id
+    st.session_state.pop("gemini_status", None)
+    st.session_state.pop("last_result", None)
 
 # --------- SIDEBAR ---------
 with st.sidebar:
@@ -325,29 +181,39 @@ with st.sidebar:
     page = st.radio("WORKSPACE", ["Overview", "Assess a product", "Material explorer", "Regulatory guide", "Method & data"], label_visibility="visible")
     st.divider()
     st.markdown("<div class='smallcaps' style='color:#b8d5c2'>SYSTEM STATUS</div>", unsafe_allow_html=True)
-    st.markdown(f"{'🟢' if key_available else '⚪'} **Gemini API** · {'Configured' if key_available else 'Not configured'}")
-    st.caption(f"Model: {find_gemini_model()}")
+    status = st.session_state.get("gemini_status")
+    st.caption(f"Model: {active_model}")
     if key_available:
+        st.caption("API key configured · not proof of connection")
+        if status:
+            label, message = status
+            (st.success if label in ("Connection successfully tested", "Gemini request successful") else st.warning)(label)
+            st.caption(message)
+        else:
+            st.info("Connection not yet tested")
         if st.button("Test Gemini connection", use_container_width=True, key="test_gemini_connection"):
-            with st.spinner("Checking Gemini API connection..."):
+            with st.spinner("Testing a real Gemini text request…"):
                 try:
-                    test_reply = generate_gemini_text(
-                        "Reply with exactly: GreenSpec Gemini connection successful.",
-                        find_api_key(),
-                        model=find_gemini_model(),
-                        timeout_seconds=15.0,
-                    )
-                    st.success(test_reply[:180])
+                    generate_gemini_text("Reply with a short confirmation: GreenSpec connection OK.", find_api_key(), model=active_model, timeout_seconds=30, max_output_tokens=128)
+                    st.session_state["gemini_status"] = ("Connection successfully tested", "Google returned text. Future requests may still fail.")
                 except Exception as exc:
-                    st.error(f"Gemini connection failed: {type(exc).__name__}: {str(exc)[:240]}")
+                    issue = classify_error(exc)
+                    st.session_state["gemini_status"] = (issue.status, issue.message)
+            st.rerun()
     else:
-        st.caption("Add GEMINI_API_KEY to enable live AI. Local guidance remains available.")
+        st.caption("API key not configured. Local guidance remains available.")
     st.markdown(f"🧪 **Demo ratings** · {int((materials.data_status=='demo_only').sum())} rows")
     st.markdown(f"📚 **Research pending** · {int((materials.data_status=='research_pending').sum())} rows")
     st.divider()
     st.caption(f"Build data reviewed: {APP_DATE}\n\nInitial scope: construction and building materials")
     st.caption("Prototype decision support · not certification")
 
+
+# Preserve the assessment widgets across workspace navigation without sharing across sessions.
+if page != "Assess a product":
+    for widget_key in ("assessment_product", "assessment_market", "assessment_use", "assessment_material", "assessment_process", "assessment_goals", "assessment_context", "assessment_live"):
+        if widget_key in st.session_state:
+            st.session_state[widget_key] = st.session_state[widget_key]
 
 if page == "Overview":
     hero()
@@ -387,56 +253,38 @@ if page == "Overview":
 elif page == "Assess a product":
     st.markdown("## Product assessment")
     st.markdown("Describe the product and choose a material entry. GreenSpec will combine the available score inputs, raw reference data, technical prompts and jurisdiction guidance.")
-    with st.form("assessment_form", clear_on_submit=False):
-        a,b = st.columns(2)
-        with a:
-            product = st.text_input("Product / component name", placeholder="e.g. External wall panel")
-            market = st.selectbox("Target market / project location", ["UAE — Dubai", "UAE — Other emirate", "European Union", "International / exploratory"])
-            product_use = st.selectbox("Intended application", ["Building structure", "External wall / façade", "Internal wall / partition", "Flooring / paving", "Roofing", "Glazing", "Other building component"])
-        with b:
-            selected_label = st.selectbox("Main material / variant", materials.display_name.tolist())
-            process = st.text_input("Manufacturing / construction process", placeholder="e.g. batching, casting, curing")
-            goal = st.multiselect("Improvement priorities", ["Lower embodied carbon", "Improve recyclability / recovery", "Reduce energy use", "Reduce water use", "Reduce construction waste", "Improve durability / service life"], default=["Lower embodied carbon", "Improve recyclability / recovery"])
-        context = st.text_area("Additional design context (optional)", placeholder="Location, product performance requirements, specification, supply constraints...", height=85)
-        live_ai = st.checkbox("Use live Gemini AI when an API key is configured", value=True, help="Without a Gemini API key, GreenSpec uses transparent local rule-based guidance. Google may use free-tier prompts to improve its products, so do not enter personal or confidential information.")
-        submitted = st.form_submit_button("🌱 Analyse this design", type="primary", use_container_width=True)
+    a,b = st.columns(2)
+    with a:
+        product = st.text_input("Product / component name", placeholder="e.g. External wall panel", key="assessment_product")
+        market = st.selectbox("Target market / project location", ["UAE — Dubai", "UAE — Other emirate", "European Union", "International / exploratory"], key="assessment_market")
+        product_use = st.selectbox("Intended application", ["Building structure", "External wall / façade", "Internal wall / partition", "Flooring / paving", "Roofing", "Glazing", "Other building component"], key="assessment_use")
+    with b:
+        selected_label = st.selectbox("Main material / variant", materials.display_name.tolist(), key="assessment_material")
+        process = st.text_input("Manufacturing / construction process", placeholder="e.g. batching, casting, curing", key="assessment_process")
+        goal = st.multiselect("Improvement priorities", ["Lower embodied carbon", "Improve recyclability / recovery", "Reduce energy use", "Reduce water use", "Reduce construction waste", "Improve durability / service life"], default=["Lower embodied carbon", "Improve recyclability / recovery"], key="assessment_goals")
+    context = st.text_area("Additional design context (optional)", placeholder="Location, product performance requirements, specification, supply constraints...", height=85, key="assessment_context")
+    live_ai = st.checkbox("Use live Gemini AI when an API key is configured", value=True, key="assessment_live", help="Without a Gemini API key, GreenSpec uses transparent local rule-based guidance. Google may use free-tier prompts to improve its products, so do not enter personal or confidential information.")
+    submitted = st.button("🌱 Analyse this design", type="primary", use_container_width=True)
+    snapshot = input_snapshot(product, market, product_use, selected_label, process, goal, context, live_ai)
+    assessment_id = fingerprint(snapshot)
+    if invalidate_changed(st.session_state, snapshot):
+        st.info("Product details changed. Analyse this design again to refresh your assessment and recommendations.")
 
     if submitted:
         if not product.strip() or not process.strip():
             st.error("Please enter a product name and manufacturing / construction process.")
         else:
-            row = materials[materials.display_name.eq(selected_label)].iloc[0]
-            score = calculate_score(row.carbon_score, row.recyclability_score, row.energy_score)
-            reg_rows = regulatory_subset(regulations, market).to_dict("records")
-            raw_context = raw_context_for(row)
-            # Show the core assessment immediately. Live Gemini is deliberately
-            # moved to a separate action below so a slow API request cannot block
-            # the scorecard, charts, regulation screening or report.
-            ai_text = format_rule_suggestions(rule_based_suggestions(row.material, process.strip(), product.strip()))
-            ai_source = "Local rule-based guidance · instant"
-            raw_carbon = None if pd.isna(row.get("carbon_kg_co2_per_kg")) else float(row.get("carbon_kg_co2_per_kg"))
-            raw_energy = None if pd.isna(row.get("energy_mj_per_kg")) else float(row.get("energy_mj_per_kg"))
-            raw_water = None if pd.isna(row.get("water_l_per_kg")) else float(row.get("water_l_per_kg"))
-            raw_waste = None if pd.isna(row.get("waste_kg_per_kg")) else float(row.get("waste_kg_per_kg"))
-            raw_scope_parts = [str(row.get(k)) for k in ("life_cycle_boundary","geography","reference_year") if pd.notna(row.get(k)) and str(row.get(k)).strip()]
-            result = {
-                "product":product.strip(), "market":market, "product_use":product_use, "material":row.material, "variant":row.variant,
-                "material_id":row.material_id,"process":process.strip(),"context":context.strip(),"goal":goal,
-                "carbon":row.carbon_score,"recyclability":row.recyclability_score,"energy":row.energy_score,
-                "score":score,"data_status":row.data_status,"is_demo":row.data_status=="demo_only",
-                "raw_carbon":raw_carbon,"raw_energy":raw_energy,"raw_water":raw_water,"raw_waste":raw_waste,"raw_scope":" · ".join(raw_scope_parts) or "Not supplied",
-                "source":"" if pd.isna(row.get("source")) else str(row.get("source")),
-                "source_url":"" if pd.isna(row.get("source_url")) else str(row.get("source_url")),
-                "ai_text":ai_text,"ai_source":ai_source,"regulatory_rows":reg_rows,
-                "live_ai_requested":bool(live_ai),"gemini_generated":False,"gemini_failed":False,
-            }
-            st.session_state["last_result"] = result
+            material_id = materials[materials.display_name.eq(selected_label)].iloc[0].material_id
+            result = build_assessment(materials, regulations, material_id, snapshot, assessment_id)
+            if "last_result" not in st.session_state:
+                st.session_state["last_result"] = result
 
     if "last_result" in st.session_state:
         result = st.session_state["last_result"]
         st.divider()
         st.markdown("### Your design snapshot")
         st.markdown(f"**{escape(result['product'])}** · {escape(result['material'])} — {escape(result['variant'])}")
+        st.caption(f"{result['market']} · {result['product_use']} · {result['process']} | Priorities: {', '.join(result['goal']) or 'None selected'}")
         st.markdown(status_chip(result["data_status"]), unsafe_allow_html=True)
         if result["is_demo"]:
             st.warning("Demo ratings are synthetic test inputs. They are not calculated from the historical carbon/energy measurements and must not be presented as verified sustainability results.")
@@ -448,8 +296,8 @@ elif page == "Assess a product":
             ("Carbon rating", f"{result['carbon']}/10" if pd.notna(result["carbon"]) else "Pending"),
             ("Recyclability", f"{result['recyclability']}/10" if pd.notna(result["recyclability"]) else "Pending"),
             ("Energy rating", f"{result['energy']}/10" if pd.notna(result["energy"]) else "Pending"),
-            ("Water use", f"{result['raw_water']} L/kg" if result["raw_water"] is not None else "Not researched"),
-            ("Waste", f"{result['raw_waste']} kg/kg" if result["raw_waste"] is not None else "Not researched"),
+            ("Water use", f"{result['raw_water']} L/kg" if result["raw_water"] is not None else "Not supplied"),
+            ("Waste", f"{result['raw_waste']} kg/kg" if result["raw_waste"] is not None else "Not supplied"),
         ]
         for col,(label,value) in zip(metric_cols,metric_values):
             with col:
@@ -480,33 +328,32 @@ elif page == "Assess a product":
                     st.markdown(f"[Open source reference]({result['source_url']})")
 
         st.markdown("#### Improvement ideas")
+        st.caption(f"For {result['product']} · {result['material']} — {result['variant']} · {result['product_use']}")
         if result.get("live_ai_requested") and key_available:
-            if result.get("gemini_generated"):
-                st.success(f"Live recommendations generated by {result['ai_source']}.")
+            if result.get("gemini_generated") and result.get("recommendation_id") == assessment_id:
+                st.success(f"Live recommendations · {result['ai_source']}")
+                st.markdown(result["ai_text"], unsafe_allow_html=False)
+                with st.expander("Local rule-based guidance (not AI-generated)"):
+                    st.write(result["local_text"])
             else:
-                st.info("Your assessment is ready. Gemini recommendations are optional and run separately so they do not delay your scorecard or report.")
+                st.info("The assessment is ready. Generate recommendations separately using the current design inputs.")
                 if result.get("gemini_failed"):
-                    st.warning("Gemini did not complete the last request. The local recommendations below are still available; you can retry.")
-                button_label = "Retry Gemini recommendations" if result.get("gemini_failed") else "✨ Generate Gemini recommendations"
-                if st.button(button_label, type="primary", key="generate_gemini_recommendations"):
-                    with st.spinner("Gemini is reviewing your design (maximum about 25 seconds)..."):
-                        live_text, live_source = ai_suggestions(
-                            result["product"], result["material"], result["variant"], result["process"],
-                            result["market"], raw_context_for(materials[materials.material_id.eq(result["material_id"] )].iloc[0]),
-                            result["context"], result["goal"], True, timeout_seconds=25.0,
-                        )
-                    result["ai_text"] = live_text
-                    result["ai_source"] = live_source
-                    result["gemini_generated"] = live_source.startswith("Gemini API")
-                    result["gemini_failed"] = not result["gemini_generated"]
-                    st.session_state["last_result"] = result
+                    st.warning(result.get("ai_error", "Gemini did not complete the request."))
+                label = "Retry Gemini recommendations" if result.get("gemini_failed") else "✨ Generate Gemini recommendations"
+                if st.button(label, type="primary", key=f"gemini_{assessment_id}_{result.get('ai_attempt', 0)}"):
+                    with st.spinner(f"Gemini is analysing {result['product']} and its selected material (up to about {int(REQUEST_TIMEOUT)} seconds)…"):
+                        updated, issue = request_recommendations(result, find_api_key(), active_model)
+                        if st.session_state.get("last_result", {}).get("assessment_id") == assessment_id:
+                            st.session_state["last_result"] = updated
+                        if issue:
+                            st.session_state["gemini_status"] = (issue.status, issue.message)
                     st.rerun()
-        elif result.get("live_ai_requested") and not key_available:
-            st.caption("Gemini is not configured for this deployment. Showing instant local rule-based guidance instead.")
+                st.markdown("**Local guidance — not AI-generated**")
+                st.write(result["local_text"])
         else:
-            st.caption("Live Gemini was not requested. Showing instant local rule-based guidance.")
-        st.caption(f"Guidance source: {result['ai_source']}")
-        st.write(result["ai_text"])
+            st.caption("Live Gemini is not configured or was not requested.")
+            st.markdown("**Local guidance — not AI-generated**")
+            st.write(result["local_text"])
         st.markdown("#### Regulatory relevance screening")
         st.caption("This is a relevance guide, not an automated legal compliance decision.")
         for reg in result["regulatory_rows"]:

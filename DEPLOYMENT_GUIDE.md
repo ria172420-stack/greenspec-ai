@@ -1,53 +1,25 @@
-# Deploy GreenSpec AI with Streamlit Community Cloud
+# Update your existing GreenSpec AI deployment (GitHub website)
 
-This app is prepared for deployment, but no public URL has been created because that requires access to the project team's GitHub and Streamlit accounts.
+Do NOT create a new repository or Streamlit application. Keep your existing repository, branch, entrypoint and URL. The original data files and UI theme are unchanged.
 
-## 1. Prepare the repository
+1. Extract the ZIP. Open the `greenspec-ai-final` folder.
+2. Open your existing repository on GitHub, and select the branch that Streamlit is deploying (usually `main`). Navigate to the folder containing the existing `app.py`.
+3. Choose **Add file → Upload files**. Upload these files together (not the ZIP or enclosing folder): `app.py`, `greenspec_ai.py`, `greenspec_assessment.py` (new), `requirements.txt`, `README.md`, `DEPLOYMENT_GUIDE.md`, `CS_HANDOVER.md`, `TEST_RESULTS.txt`. Commit to the deployment branch. For the updated tests, navigate to the existing `tests` folder and upload `test_gemini.py` there. The other original files can stay unchanged.
+4. Open your existing app on https://share.streamlit.io/. Wait for the deployment's own build to finish; review logs privately if it fails. If needed, use the existing app menu to reboot. Do not delete/re-create the app.
+5. Your existing Secrets should stay unchanged. The supported default is still `gemini-4-hydrogen`. In the app's Settings → Secrets, verify that `GEMINI_API_KEY` is present and that `GEMINI_MODEL` is either omitted or set to `gemini-4-hydrogen`. Never copy your real key into GitHub or chat. If you intentionally choose a different model, verify project access first. The app does not switch models or enable billing automatically.
+6. Open the same public URL. In the sidebar click **Test Gemini connection**. A successful text reply changes the session status to Connection successfully tested. A configured key alone is not a successful test.
+7. Go to Assess a product, enter wall / Concrete — 25% PFA RC40 / UAE — Dubai / Building structure / Batching / lower embodied carbon + improve recyclability. Click Analyse this design, then Generate Gemini recommendations. Check for the Live recommendations label, relevant output, and score 70.0/100 (synthetic demo).
+8. Change the material to 50% GGBS RC40. The old assessment should disappear. Analyse and generate again. Repeat with a steel frame, welding. Verify the report belongs to the current inputs. Check that the PDF and JSON downloads, Material explorer, Regulatory guide and Method & data pages still work.
+9. If the sidebar reports quota, authentication, model unavailable or timeout, follow the displayed diagnostic. Retry deliberately; there is no automatic retry storm. Do not test invalid keys on the production deployment: use local setup or a separate test environment.
 
-1. Create a new GitHub repository for GreenSpec AI.
-2. Extract this project ZIP and upload the contents of the `greenspec-ai-final` folder to the repository root.
-3. Confirm `app.py`, `greenspec_core.py`, all three CSV files, `.streamlit/config.toml` and `requirements.txt` are in the repository.
-4. Do **not** upload `.streamlit/secrets.toml`, `.env`, `.venv` or any API key. The `.gitignore` file excludes these items.
-5. Commit and push the files to the repository's default branch.
+## Local setup
+See README.md for Windows PowerShell instructions, including installing dependencies and local private secrets. Run `python -m unittest discover -s tests -v` from the extracted project root.
 
-## 2. Create the Streamlit app
+## Rollback
+If necessary, restore the previous working commit's files on GitHub or revert the update commit. The original Streamlit app and Secrets do not need to be deleted.
 
-1. Open [Streamlit Community Cloud](https://share.streamlit.io/) and sign in with GitHub.
-2. Choose **Create app** and select the GreenSpec repository, its default branch and `app.py` as the entrypoint.
-3. In Advanced settings, select a supported Python version (3.11 or 3.12 are suitable for this project).
-4. Deploy. Streamlit Community Cloud installs dependencies from `requirements.txt`.
-5. When deployment completes, copy the generated `streamlit.app` URL and test it in a private/incognito browser window.
-
-## 3. Add Gemini API access (optional)
-
-1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey).
-2. In Streamlit Community Cloud, open the app's **Settings → Secrets** area.
-3. Add the following TOML secrets (replace the placeholder with the real key):
-
-   ```toml
-   GEMINI_API_KEY = "your-real-gemini-api-key"
-   GEMINI_MODEL = "gemini-4-hydrogen"
-   ```
-
-4. Save the secrets and reboot the app. The sidebar should show **Gemini API · Configured**. Use **Test Gemini connection** to check the key and model.
-5. If no Gemini key is configured or a live API request fails, the app falls back to labelled local rule-based suggestions.
-
-Check Google's [current pricing, free-tier eligibility and rate limits](https://ai.google.dev/gemini-api/docs/pricing). Free-tier access is not guaranteed for every project. Google states that data submitted under the unpaid tier may be used to improve its products, so do not submit confidential or personal information through the AI feature.
-
-Never put the key in source code, GitHub, the README, or a group chat. Streamlit secrets are the preferred deployment configuration.
-
-## 4. Post-deployment checks
-
-- Open all five app pages.
-- Run the three demo concrete variants and verify the expected values 50.0, 70.0 and 83.3.
-- Confirm a material with missing ratings shows Score pending.
-- Check material filters and comparisons.
-- Open UAE, Dubai, EU and International regulatory references and click the source links.
-- Download and open a PDF report, JSON assessment and all CSV exports.
-- If Gemini is configured, use Test Gemini connection and run one sample assessment; confirm the response is labelled Gemini API. Otherwise, confirm the rule-based fallback is labelled honestly.
-
-Official deployment instructions: [Streamlit Community Cloud — Deploy your app](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy).
-
-
-## Assessment performance behaviour
-The assessment results render immediately using local calculations and rule-based guidance. Live Gemini is a separate optional action under Improvement ideas. This avoids blocking the initial assessment while the remote API responds. Gemini requests time out after approximately 25 seconds and leave local guidance available.
+## Official references (checked 9 Dec 2026)
+- https://aistudio.google.com/docs/models/gemini-4-hydrogen
+- https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen
+- https://googleapis.github.io/python-genai/
+- https://docs.streamlit.io/deploy/streamlit-community-cloud

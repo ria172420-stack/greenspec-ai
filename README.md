@@ -9,8 +9,8 @@ A Streamlit decision-support prototype for exploring construction-material optio
 - **Data Science scoring integration** using the supplied equal-weight rule: average the carbon, recyclability, and energy ratings (each 1–10), then multiply by 10 and round to one decimal.
 - **Missing-data handling**: incomplete ratings show `Score pending`; invalid non-numeric or out-of-range ratings are rejected.
 - **Separate raw research log**: historical UK cradle-to-gate values for the three concrete pilot variants are shown separately from synthetic demo ratings.
-- **AI suggestions**: optional Google Gemini API integration using the official `google-genai` Python SDK and Interactions API. Without a key, the app uses clearly labelled local rule-based prompts and makes no API request.
-- **Responsive assessment flow**: product scores, charts, regulatory screening and reports appear first using local processing. Live Gemini recommendations run only when the user clicks a separate button and the API call has a 25-second total timeout; local guidance remains available if Gemini is slow or unavailable.
+- **AI suggestions**: optional Google Gemini API integration using the official `google-genai` Python SDK and GenerateContent API. Without a key, the app uses clearly labelled local rule-based prompts and makes no API request.
+- **Responsive assessment flow**: product scores, charts, regulatory screening and reports appear first using local processing. Live Gemini recommendations run only when the user clicks a separate button and the API call has a 45-second request budget; local guidance remains available if Gemini is slow or unavailable.
 - **Regulatory relevance guide** for UAE, Dubai, EU and international LCA/EPD standards, with source links and applicability caveats.
 - **PDF and JSON exports**, materials catalogue export, research log export, regulatory reference export, and a small optional session-only usability feedback form.
 - **Unit tests** for scoring, data completeness, material catalogue and fallback suggestions.
@@ -79,7 +79,7 @@ The application works without a Gemini API key. In that mode it produces local r
    ```
 
 3. Save the file and restart Streamlit. The application defaults to `gemini-4-hydrogen`. You may override the model by changing `GEMINI_MODEL` to another model enabled for your project.
-4. When the key is detected, the sidebar displays **Gemini API · Configured** and provides a **Test Gemini connection** button.
+4. When the key is detected, the sidebar displays **API key configured · not proof of connection** and provides a **Test Gemini connection** button.
 5. On the Product Assessment page, keep **Use live Gemini AI when an API key is configured** enabled to request live suggestions. If the API call fails, the app displays clearly labelled local rule-based guidance instead.
 
 Alternatively, set the `GEMINI_API_KEY` and optional `GEMINI_MODEL` environment variables before starting Streamlit.
@@ -157,3 +157,15 @@ Or install pytest separately and run `pytest`.
 - The app is initially scoped to construction/building materials because the available pilot data are concrete variants. Additional product categories should be added only after the project group confirms scope and supplies relevant sources.
 - Live Gemini functionality requires a Google AI Studio Gemini API key and eligible project access. The default model is `gemini-4-hydrogen`; without a key or free-tier access, rule-based prompts keep the app usable.
 - The app has not been externally hosted or deployed. It is ready to run locally in VS Code; deployment is a separate step requiring the team's hosting account and configuration.
+
+## Gemini repair (9 December 2026)
+
+This update preserves the existing app and uses the official Gemini Developer API `models.generate_content` through the async Google Gen AI SDK client. The Hydrogen model is stable and supports both GenerateContent and Interactions; the original code used its default high reasoning level. This build explicitly selects LOW for Hydrogen, caps output at 1,600 tokens, uses a 45-second cancellation budget (30 seconds for connection testing), and disables SDK automatic retries. Other explicitly configured models use their own default reasoning setting. Timeouts do not guarantee cancellation on Google's servers or zero billing. Model access and actual response time depend on your Google project and network.
+
+Input widgets update independently of the Analyse button; a changed, committed field clears the old assessment and exports. Analyse recomputes local results; Generate Gemini recommendations requests text only for the current snapshot. Successful output is kept separately from the local guidance, and failures retain local guidance with a retry button. Session status represents the latest attempted request, not a continuous service health guarantee. No real secrets are bundled.
+
+**Update your existing repository and existing Streamlit URL:** follow DEPLOYMENT_GUIDE.md. Do not create a new app. Existing model/key secrets can stay as they are.
+
+**Testing:** `python -m unittest discover -s tests -v`. The automated results in TEST_RESULTS.txt are offline tests with simulated API responses, not live validation. In this repair environment Streamlit and google-genai were not installed and dependency installation was blocked by DNS/network access. Full browser/SDK and authenticated testing must be performed after deployment. See DEPLOYMENT_GUIDE.md for the exact acceptance checks.
+
+Google documentation: https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen and https://googleapis.github.io/python-genai/.

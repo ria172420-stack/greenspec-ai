@@ -8,7 +8,7 @@
 - Provisional scoring engine matching the DSE handoff exactly.
 - Input validation, score-pending handling and synthetic-demo warnings.
 - Raw research values displayed separately from rating inputs.
-- Google Gemini API integration using the official `google-genai` SDK / Interactions API, configurable model ID, sidebar connection test and local rule-based fallback.
+- Google Gemini API integration using the official `google-genai` SDK / GenerateContent API, configurable model ID, sidebar connection test and local rule-based fallback.
 - Jurisdiction-based regulatory relevance screening for UAE, Dubai, EU and international references.
 - Interactive score/indicator charts and material comparison.
 - PDF report generation, JSON assessment export, and CSV exports for materials/research/regulatory data.
@@ -43,4 +43,4 @@ The application is a locally runnable, deployment-ready prototype. Do not descri
 
 
 ## Performance / UX adjustment
-- The product assessment now renders its scorecard, charts, regulatory guidance and exports before making any live Gemini request. Gemini is invoked only through a separate **Generate Gemini recommendations** button. The Interactions API call has a 25-second wall-clock timeout and falls back to local guidance if it fails or times out.
+- The product assessment now renders its scorecard, charts, regulatory guidance and exports before making any live Gemini request. Gemini is invoked only through a separate **Generate Gemini recommendations** button. The GenerateContent API call has a 45-second request budget and falls back to local guidance if it fails or times out.

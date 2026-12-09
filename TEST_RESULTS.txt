@@ -1,32 +1,39 @@
-GREENSPEC AI — BUILD TEST RESULTS
-Build snapshot: 8 December 2026
+GreenSpec AI repair — validation results, 9 December 2026
+Scope: local Python 3.13; original data files; simulated provider calls.
 
-AUTOMATED CHECKS
-----------------
-1. Python syntax compilation — PASS (app.py, greenspec_core.py, greenspec_ai.py)
-2. Unit tests — PASS (17/17; 11 core/data tests and 6 Gemini-adapter tests)
-   - Supplied demo score: baseline concrete = 50.0
-   - Supplied demo score: 25% PFA = 70.0
-   - Supplied demo score: 50% GGBS = 83.3
-   - Minimum / maximum ratings = 10.0 / 100.0
-   - Missing rating = Score pending
-   - Invalid or out-of-range input = rejected
-   - 15 unique material IDs = confirmed
-   - Three demo-only rating rows = confirmed
-   - Twelve research-pending rows have blank ratings = confirmed
-   - UAE, EU and International regulatory records = confirmed
-3. PDF report generation — PASS (sample report built successfully with ReportLab; valid PDF signature)
-4. UI control-flow smoke test — PASS (all five app pages exercised using a lightweight Streamlit API stub; a sample assessment path also ran through PDF generation)
-5. Core data loading — PASS (materials.csv: 15 rows; regulations.csv: 9 records)
+PASS: 24 automated tests (11 existing core/data tests, 13 updated provider and assessment tests).
+PASS: Python compilation for the app and helper modules.
+PASS: actual ReportLab PDF byte generation for demo PFA, GGBS, steel and pending scores, including simulated Gemini and local guidance.
+PASS: request configuration, timeout cancellation, error classification, key redaction, input invalidation, duplicate success guard, failure fallback, retry, material-specific prompt contents and regulatory filtering.
+NOT RUN: authenticated Gemini request, real SDK transport, Streamlit UI/browser rendering, full interactive material explorer/regulatory pages and production deployment. Dependencies streamlit and google-genai were absent; installation failed due to network/DNS restrictions. No API key was requested or used. The real provider must be verified using the deployment guide.
 
-GEMINI API VALIDATION
---------------------
-The Gemini integration was tested with a mocked SDK client. No live Gemini request was made because no user API key was provided. Before relying on live AI, add a key and use the in-app Test Gemini connection button.
+Actual unittest output:
+test_database_has_15_unique_entries (test_core.GreenSpecCoreTests.test_database_has_15_unique_entries) ... ok
+test_demo_expected_scores (test_core.GreenSpecCoreTests.test_demo_expected_scores) ... ok
+test_demo_rows_keep_source_link_and_raw_fields_separate (test_core.GreenSpecCoreTests.test_demo_rows_keep_source_link_and_raw_fields_separate) ... ok
+test_invalid_ratings_rejected (test_core.GreenSpecCoreTests.test_invalid_ratings_rejected) ... ok
+test_missing_input_is_pending (test_core.GreenSpecCoreTests.test_missing_input_is_pending) ... ok
+test_offline_guidance_is_transparent_and_material_specific (test_core.GreenSpecCoreTests.test_offline_guidance_is_transparent_and_material_specific) ... ok
+test_only_three_demo_rated_entries (test_core.GreenSpecCoreTests.test_only_three_demo_rated_entries) ... ok
+test_regulation_register_has_jurisdictions (test_core.GreenSpecCoreTests.test_regulation_register_has_jurisdictions) ... ok
+test_research_pending_ratings_stay_blank (test_core.GreenSpecCoreTests.test_research_pending_ratings_stay_blank) ... ok
+test_score_extremes (test_core.GreenSpecCoreTests.test_score_extremes) ... ok
+test_source_register_is_structured (test_core.GreenSpecCoreTests.test_source_register_is_structured) ... ok
+test_all_input_changes_invalidate (test_gemini.AssessmentTests.test_all_input_changes_invalidate) ... ok
+test_material_specific_prompt (test_gemini.AssessmentTests.test_material_specific_prompt) ... ok
+test_no_key_or_opt_out (test_gemini.AssessmentTests.test_no_key_or_opt_out) ... ok
+test_pfa_assessment_and_pdf (test_gemini.AssessmentTests.test_pfa_assessment_and_pdf) ... ok
+test_regulatory_and_catalogue (test_gemini.AssessmentTests.test_regulatory_and_catalogue) ... ok
+test_retry_and_fallback (test_gemini.AssessmentTests.test_retry_and_fallback) ... ok
+test_empty_response (test_gemini.GeminiTests.test_empty_response) ... ok
+test_error_categories (test_gemini.GeminiTests.test_error_categories) ... ok
+test_invalid_inputs (test_gemini.GeminiTests.test_invalid_inputs) ... ok
+test_model_and_configuration (test_gemini.GeminiTests.test_model_and_configuration) ... ok
+test_override_model (test_gemini.GeminiTests.test_override_model) ... ok
+test_redaction (test_gemini.GeminiTests.test_redaction) ... ok
+test_timeout (test_gemini.GeminiTests.test_timeout) ... ok
 
-ENVIRONMENT LIMITATION
-----------------------
-The build environment did not have Streamlit installed. Network access was unavailable when attempting to install it, so the real Streamlit server and browser UI could not be launched here. The UI smoke test checks Python control flow with a stub; it does not replace a browser test. Install requirements.txt on the user's computer, run the application locally and complete the post-launch checks in README.md.
+----------------------------------------------------------------------
+Ran 24 tests in 0.127s
 
-PRODUCT VALIDATION STATUS
--------------------------
-The 10-real-product application validation required by the project is NOT claimed complete. Only the supplied three concrete demo ratings and the automated scoring/edge-case tests have been verified. Use product_testing_template.csv for the team's real-product trials and reviewer sign-off.
+OK
