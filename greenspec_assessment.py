@@ -8,7 +8,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
-from greenspec_core import approved_ratings, score_material, rating_evidence, data_status_label, rule_based_suggestions
+from greenspec_core import data_status_label, rule_based_suggestions
+from greenspec_scoring import screening
 
 def format_rule_suggestions(items):
     parts = ["These are practical prompts for further review, not verified impact claims or live AI output."]
@@ -62,7 +63,7 @@ def build_pdf_report(result: dict) -> bytes:
         Spacer(1, 8),
     ]
     status = data_status_label(result.get("data_status", ""))
-    score = f"{result['score']:.1f}/100" if result.get("score") is not None else "Score pending — approved rating evidence incomplete"
+    score = f"{result['score']:.1f}/100 (estimated)"
     rows = [
         ["Assessment field", "Result"],
         ["Product", result.get("product", "")],
@@ -72,10 +73,11 @@ def build_pdf_report(result: dict) -> bytes:
         ["Improvement priorities", ", ".join(result.get("goal", []))],
         ["Target market", result.get("market", "")],
         ["Rating data status", result.get("rating_status", status)],
-        ["Provisional material index", score],
-        ["Carbon rating", f"{result.get('carbon', '')}/10" if pd.notna(result.get('carbon')) else "Data unavailable"],
-        ["Recyclability rating", f"{result.get('recyclability', '')}/10" if pd.notna(result.get('recyclability')) else "Data unavailable"],
-        ["Energy rating", f"{result.get('energy', '')}/10" if pd.notna(result.get('energy')) else "Data unavailable"],
+        ["Estimated sustainability index", score],
+        ["Carbon rating", f"{result.get('carbon', '')}/10" if pd.notna(result.get('carbon')) else "Not measured / supplied"],
+        ["Recyclability rating", f"{result.get('recyclability', '')}/10" if pd.notna(result.get('recyclability')) else "Not measured / supplied"],
+        ["Energy efficiency score", f"{result['energy']}/10"],
+        ["Water consumption proxy score", f"{result['water']}/10"],
     ]
     table = Table([[Paragraph(escape(str(c)), styles["GSBody"]) for c in row] for row in rows], colWidths=[48*mm, 122*mm], repeatRows=1)
     table.setStyle(TableStyle([
@@ -88,17 +90,19 @@ def build_pdf_report(result: dict) -> bytes:
         ("TOPPADDING", (0,0),(-1,-1), 5), ("BOTTOMPADDING", (0,0),(-1,-1), 5),
     ]))
     story.extend([table, Paragraph("Scoring methodology", styles["GSSub"])])
-    story.append(Paragraph("Index = (carbon rating + recyclability rating + energy rating) / 3 x 10. Each approved rating is 1-10, higher is better. All three are required; no raw indicator is converted without an approved rubric. The index is not a measured environmental impact.", styles["GSBody"]))
+    story.append(Paragraph("Index = (carbon + recyclability + energy + water) / 4 x 10. All four ratings are 1-10, higher is better. Carbon and energy use log-normalised reference factors; recovery and water use qualitative route rubrics. This is a project-defined estimate, not a measured environmental impact.", styles["GSBody"]))
     for key, value in (result.get("rating_evidence") or {}).items():
-        story.append(Paragraph(escape(f"{key.replace('_', ' ').title()}: {value}"), styles["GSBody"]))
+        story.append(Paragraph(escape(key.title()), styles["GSSub"]))
+        for field, detail in value.items():
+            story.append(Paragraph(escape(f"{field}: {detail}"), styles["GSBody"]))
     story.append(Paragraph("Raw source indicators", styles["GSSub"]))
     story.append(Paragraph(escape(result.get("raw_data_status", "Research pending")), styles["GSBody"]))
     raw_rows = [["Metric", "Value", "Context"]]
-    raw_rows.append(["Embodied carbon", f"{result['raw_carbon']} kg CO2/kg" if result.get("raw_carbon") is not None else "Data unavailable", "Source reference; not a final design comparison"])
-    raw_rows.append(["Embodied energy", f"{result['raw_energy']} MJ/kg" if result.get("raw_energy") is not None else "Data unavailable", "Source reference; not a final design comparison"])
-    raw_rows.append(["Water consumption", f"{result['raw_water']} L/kg" if result.get("raw_water") is not None else "Data unavailable", "Blank values remain unknown; do not treat as zero"])
-    raw_rows.append(["Waste generation", f"{result['raw_waste']} kg/kg" if result.get("raw_waste") is not None else "Data unavailable", "Blank values remain unknown; do not treat as zero"])
-    raw_rows.append(["Recyclability measurement", "Data unavailable", "No measured recyclability value supplied in the active catalogue"])
+    raw_rows.append(["Embodied carbon", f"{result['raw_carbon']} kg CO2/kg" if result.get("raw_carbon") is not None else "Not measured / supplied", "Source reference; not a final design comparison"])
+    raw_rows.append(["Embodied energy", f"{result['raw_energy']} MJ/kg" if result.get("raw_energy") is not None else "Not measured / supplied", "Source reference; not a final design comparison"])
+    raw_rows.append(["Water consumption", f"{result['raw_water']} L/kg" if result.get("raw_water") is not None else "Not measured / supplied", "Blank values remain unknown; do not treat as zero"])
+    raw_rows.append(["Waste generation", f"{result['raw_waste']} kg/kg" if result.get("raw_waste") is not None else "Not measured / supplied", "Blank values remain unknown; do not treat as zero"])
+    raw_rows.append(["Recyclability measurement", "Not measured / supplied", "No measured recyclability value supplied in the active catalogue"])
     raw_rows.append(["Boundary / geography / year", result.get("raw_scope", "Not supplied"), "Check comparability before use"])
     rawtable = Table([[Paragraph(escape(str(c)), styles["GSBody"]) for c in row] for row in raw_rows], colWidths=[40*mm, 48*mm, 82*mm])
     rawtable.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e7f0e6")),("GRID",(0,0),(-1,-1),.35,colors.HexColor("#d6e1d7")),("VALIGN",(0,0),(-1,-1),"TOP"),("PADDING",(0,0),(-1,-1),6)]))
@@ -125,7 +129,7 @@ def build_pdf_report(result: dict) -> bytes:
     limitations = (
         "This report is a preliminary decision-support output, not a formal life-cycle assessment, "
         "environmental product declaration, certification, legal opinion or regulatory compliance determination. "
-        "Synthetic ratings are excluded. Only documented team-approved ratings can contribute to the index. "
+        "Legacy synthetic ratings are excluded. Estimated reference factors and ordinal proxies are not team-approved measurements. "
         "Raw carbon and energy references supplied for three concrete variants are historical UK cradle-to-gate "
         "values from 2011 and require engineering review. Missing indicators remain unknown, not zero. "
         "AI/rule-based recommendations require technical validation and comparable product-specific evidence. "
@@ -140,15 +144,16 @@ def build_assessment(materials, regulations, material_id, snapshot, assessment_i
     product, market, product_use = (snapshot[k] for k in ("product", "market", "product_use"))
     process, goal, context, live_ai = (snapshot[k] for k in ("process", "goal", "context", "live_ai_requested"))
     row = materials[materials.material_id.eq(material_id)].iloc[0]
-    carbon, recyclability, energy = approved_ratings(row)
-    score = score_material(row)
-    evidence = rating_evidence(row)
+    ratings = screening(row, snapshot)
+    custom = snapshot.get("custom_material", "").strip()
+    material_name = custom or row.material
+    variant = f"Reference analog: {row.material} — {row.variant}" if custom else row.variant
     reg_rows = regulatory_subset(regulations, market).to_dict("records")
     raw_context = raw_context_for(row)
     # Show the core assessment immediately. Live Gemini is deliberately
     # moved to a separate action below so a slow API request cannot block
     # the scorecard, charts, regulation screening or report.
-    ai_text = format_rule_suggestions(rule_based_suggestions(row.material, process.strip(), product.strip()))
+    ai_text = format_rule_suggestions(rule_based_suggestions(material_name, process.strip(), product.strip()))
     ai_source = "Local rule-based guidance · instant"
     raw_carbon = None if pd.isna(row.get("carbon_kg_co2_per_kg")) else float(row.get("carbon_kg_co2_per_kg"))
     raw_energy = None if pd.isna(row.get("energy_mj_per_kg")) else float(row.get("energy_mj_per_kg"))
@@ -156,11 +161,9 @@ def build_assessment(materials, regulations, material_id, snapshot, assessment_i
     raw_waste = None if pd.isna(row.get("waste_kg_per_kg")) else float(row.get("waste_kg_per_kg"))
     raw_scope_parts = [str(row.get(k)) for k in ("life_cycle_boundary","geography","reference_year") if pd.notna(row.get(k)) and str(row.get(k)).strip()]
     result = {
-        "product":product.strip(), "market":market, "product_use":product_use, "material":row.material, "variant":row.variant,
+        "product":product.strip(), "market":market, "product_use":product_use, "material":material_name, "variant":variant,
         "material_id":row.material_id,"process":process.strip(),"context":context.strip(),"goal":list(goal),
-        "carbon":carbon,"recyclability":recyclability,"energy":energy,
-        "score":score,"data_status":row.data_status,"is_demo":False,
-        "rating_evidence":evidence, "rating_status":"Documented team-approved ratings" if evidence else "No documented approved ratings",
+        **ratings, "data_status":row.data_status,"is_demo":False, "custom_material":custom, "water_route":snapshot.get("water_route", "Typical material route"), "recovery_route":snapshot.get("recovery_route", "Typical material route"),
         "raw_data_status":str(row.get("raw_data_status", "Research pending")),
         "raw_carbon":raw_carbon,"raw_energy":raw_energy,"raw_water":raw_water,"raw_waste":raw_waste,"raw_scope":" · ".join(raw_scope_parts) or "Not supplied",
         "source":"" if pd.isna(row.get("source")) else str(row.get("source")),
@@ -169,4 +172,7 @@ def build_assessment(materials, regulations, material_id, snapshot, assessment_i
         "live_ai_requested":bool(live_ai),"gemini_generated":False,"gemini_failed":False,
         "assessment_id":assessment_id,"recommendation_id":None,"local_text":ai_text,"raw_context":raw_context, "engineering_checks":str(row.get("engineering_checks", "")), "design_opportunity":str(row.get("sustainable_design_opportunity", "")), "ai_attempt":0,
     }
+    if custom:
+        for k in ("raw_carbon","raw_energy","raw_water","raw_waste"): result[k]=None
+        result.update(raw_scope="No product-specific measurements supplied", source="", source_url="", raw_context="No product-specific raw data. See explicitly selected analog in rating evidence.", raw_data_status="Custom material — analog estimate")
     return result

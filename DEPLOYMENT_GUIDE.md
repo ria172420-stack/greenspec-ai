@@ -1,25 +1,10 @@
-# Update your existing GreenSpec AI deployment (GitHub website)
+# Update the existing Streamlit application
 
-Do NOT create a new repository or Streamlit application. Keep your existing repository, branch, entrypoint and URL. The UI theme is retained. The active material data and scoring code are updated.
+1. Extract ZIP. Open your existing GitHub repository and select the deployment branch (often main).
+2. Use Add file → Upload files. Drag the contents of the inner project folder into the upload area, keeping the same relative paths. At minimum upload app.py, greenspec_scoring.py (NEW), greenspec_assessment.py, greenspec_ai.py, greenspec_core.py, requirements.txt, README.md and SOURCES_AND_DATA_NOTES.md. The existing CSV files remain unchanged and must remain alongside app.py. Upload the tests folder if you want the regression suite in GitHub. Do not upload .venv, actual secrets or caches. Commit changes to the deployed branch (or merge a pull request into that branch).
+3. Open your existing Streamlit Community Cloud app. It should rebuild from the same repository; if necessary use Manage app → Reboot. Check logs for dependency installation errors. Do not create a new app. Your public URL remains the same.
+4. Keep the existing private Secrets values GEMINI_API_KEY and GEMINI_MODEL. The default is gemini-4-hydrogen. No key is included in this archive. Only if the API returns model access/config errors, check available models in your own Google AI Studio account. A documented stable alternative is gemini-3.8-flash (account availability varies). Do not change models merely because a local numerical assessment is slow.
+5. Smoke-test: Analyse a wall with Concrete — 25% PFA RC40, Batching, UAE Dubai. Expected estimates: carbon 8.5, recovery 5.0, energy 9.0, water 3.0, overall 63.8. Change material to 50% GGBS RC40; analyse again; expected overall 65.2. Test structural steel, a custom analog, water/recovery selectors, PDF/JSON downloads, material explorer and regulatory guide. Edit a field and confirm old AI guidance disappears.
+6. Test Gemini connection in the sidebar, then Generate Gemini recommendations. Confirm the response refers to the current material. If Gemini times out, the score should remain; use manual retry. Authentication and quota messages are distinct. Actual live Gemini success and latency must be tested on your deployment. Never share your actual key.
 
-1. Extract the ZIP. Open the `greenspec-ai-final` folder.
-2. Open your existing repository on GitHub, and select the branch that Streamlit is deploying (usually `main`). Navigate to the folder containing the existing `app.py`.
-3. Choose **Add file → Upload files**. Upload these files together (not the ZIP or enclosing folder): `app.py`, `greenspec_ai.py`, `greenspec_assessment.py`, `greenspec_core.py`, `materials.csv`, `materials_research.csv`, `requirements.txt`, `README.md`, `DEPLOYMENT_GUIDE.md`, `CS_HANDOVER.md`, `SOURCES_AND_DATA_NOTES.md`, `TEST_RESULTS.txt`. Commit to the deployment branch. For the updated tests, navigate to the existing `tests` folder and upload both `test_core.py` and `test_gemini.py` there. The other original files can stay unchanged.
-4. Open your existing app on https://share.streamlit.io/. Wait for the deployment's own build to finish; review logs privately if it fails. If needed, use the existing app menu to reboot. Do not delete/re-create the app.
-5. Your existing Secrets should stay unchanged. The supported default is still `gemini-4-hydrogen`. In the app's Settings → Secrets, verify that `GEMINI_API_KEY` is present and that `GEMINI_MODEL` is either omitted or set to `gemini-4-hydrogen`. Never copy your real key into GitHub or chat. If you intentionally choose a different model, verify project access first. The app does not switch models or enable billing automatically.
-6. Open the same public URL. In the sidebar click **Test Gemini connection**. A successful text reply changes the session status to Connection successfully tested. A configured key alone is not a successful test.
-7. Go to Assess a product, enter wall / Concrete — 25% PFA RC40 / UAE — Dubai / Building structure / Batching / lower embodied carbon + improve recyclability. Click Analyse this design, then Generate Gemini recommendations. Check for the Live recommendations label, relevant output, and Score pending, 0.132 kg CO₂/kg and 0.97 MJ/kg labelled historical reference data (UK, 2011, cradle-to-gate, team review pending). No 70/100 or synthetic indicator should appear.
-8. Change the material to 50% GGBS RC40. The old assessment should disappear. Analyse and generate again. Repeat with a steel frame, welding. Verify the report belongs to the current inputs. Check that the PDF and JSON downloads, Material explorer, Regulatory guide and Method & data pages still work.
-9. If the sidebar reports quota, authentication, model unavailable or timeout, follow the displayed diagnostic. Retry deliberately; there is no automatic retry storm. Do not test invalid keys on the production deployment: use local setup or a separate test environment.
-
-## Local setup
-See README.md for Windows PowerShell instructions, including installing dependencies and local private secrets. Run `python -m unittest discover -s tests -v` from the extracted project root.
-
-## Rollback
-If necessary, restore the previous working commit's files on GitHub or revert the update commit. The original Streamlit app and Secrets do not need to be deleted.
-
-## Official references (checked 9 Dec 2026)
-- https://aistudio.google.com/docs/models/gemini-4-hydrogen
-- https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen
-- https://googleapis.github.io/python-genai/
-- https://docs.streamlit.io/deploy/streamlit-community-cloud
+This build uses source-based screening estimates and qualitative water/recovery proxies, not a validated LCA. See SOURCES_AND_DATA_NOTES.md.

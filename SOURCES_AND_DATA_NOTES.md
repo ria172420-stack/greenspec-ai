@@ -1,104 +1,32 @@
-# GreenSpec AI — Sources and Data Notes
+# Screening methodology v2 — evidence and assumptions
 
-**Research snapshot:** 8 December 2026  
-**Initial app scope:** construction and building materials  
-**Evidence status:** starter catalogue; only three historical raw-reference rows; no approved rating triples; synthetic integration values removed from the active catalogue.
+## Calculation
 
-## 1. Data supplied by Data Science
+All scores are 1–10, higher is favourable. Carbon and energy use the same log transformation for all materials:
 
-The three concrete raw-data records in `materials_research.csv` were transferred from the supplied `materials_research.csv` handoff. They cite:
+`rating = round(clamp(10 - 9 * ln(x / low) / ln(high / low), 1, 10), 1)`
 
-- Construction Employers Federation (Northern Ireland), *Construction and Climate Change*, Appendix B (adapted from ICE v2.0), page 41: [source PDF](https://cefni.co.uk/common/Uploaded%20files/Construction/CEF%20Climate%20change%20guide.pdf#page=41)
+Carbon anchors: 0.05 and 20 kg CO2/kg. Energy anchors: 0.5 and 200 MJ/kg. These fixed anchors span orders of magnitude in historical construction-material factors; they are a project-defined screening convention, not scientifically validated limits. Lower values receive better scores. Overall score = 2.5 × sum of the four displayed ratings, rounded to one decimal (10–100). All four receive 25% weight. This replaces the original three-indicator formula; the new method requires team review. Scores are dimensionless and do not equal a percentage reduction in environmental impact.
 
-| ID | Pilot variant | Embodied carbon (kg CO₂/kg) | Embodied energy (MJ/kg) | Boundary | Geography | Reference year |
-|---|---|---:|---:|---|---|---:|
-| CON-001 | Concrete baseline mix (1:1.5:3) | 0.159 | 1.11 | Cradle-to-gate | UK | 2011 |
-| CON-002 | Concrete 25% PFA RC40 | 0.132 | 0.97 | Cradle-to-gate | UK | 2011 |
-| CON-003 | Concrete 50% GGBS RC40 | 0.101 | 0.88 | Cradle-to-gate | UK | 2011 |
+The three original concrete data rows retain their supplied historical references. For missing factors, the application uses the published analog mappings in greenspec_scoring.py. Analog estimates are not product-specific measurements. All references are mass-based; comparisons across materials performing different functions, mass, service life, transport or operating conditions are not valid whole-product LCA comparisons. UK historical factors do not represent current UAE conditions. Primary/high recycled aluminium share the same generic factor because no route-specific data was supplied; no fictional recycling savings are applied. Reclaimed timber has no carbon reuse credit assumed. No quantity, geometry or functional unit is known, so a new product name does not change a material factor.
 
-The source handoff states that water, waste and recyclability values are blank. These values are historical UK references, not current UAE supplier-specific product declarations. They must not be compared directly with data using different functional/declared units, geographical grids, concrete mix strengths, product specifications or life-cycle boundaries.
+## Ordinal proxy rubrics (project assumptions)
 
-The previous `materials.csv` contained the following historical synthetic integration-test inputs (listed here only for audit, not used by the application):
+Recyclability: 2 difficult/bonded or chemically transformed, 5 conditional recovery/downcycling, 8 established separable route/direct reuse. These are qualitative screening scores informed by documented recovery pathways, not observed recycling percentages or UAE collection rates. Typical material routes are assumptions; user may select a better-supported route.
 
-- Baseline: carbon 5, recyclability 6, energy 4 → 50.0/100
-- 25% PFA: carbon 7, recyclability 8, energy 6 → 70.0/100
-- 50% GGBS: carbon 9, recyclability 8, energy 8 → 83.3/100
+Water: 3 water incorporated or wet curing, 5 wet processing/cooling/washing, 8 predominantly dry fabrication. This is a process-water **risk proxy** only. It is not a volumetric water consumption estimate, does not quantify upstream water use or local scarcity, and cannot rank actual litres used. Users may refine process assumptions. No measured water or waste factors are fabricated; original fields remain blank where unknown. Water and recovery rubrics have not been empirically validated. Verify via supplier-specific EPDs/process inventories and engineering review.
 
-They are not derived from the carbon or energy figures. They have been removed from the active catalogue. The three entries now show published reference / team review pending.
+## References consulted (2026-12-09)
 
-## 2. Additional catalogue entries
+- Original team materials.csv and materials_research.csv: three concrete references (UK 2011, cradle-to-gate); provenance and review status retained. No approved complete rating sets were present.
+- ICE v2.0 (University of Bath, 2011), published summary: https://www.greenspec.co.uk/building-design/embodied-energy/ — common concrete mixes, common brick, aerated block, marble, average steel section, generic aluminium incl. 33% recycled, generic timber excluding sequestration, glue-laminated timber, glass. These historical carbon (kg CO2/kg) and energy (MJ/kg) factors are used only as screening references.
+- Transport Scotland, Forth Replacement Crossing sustainability appraisal and carbon management report, appendix: https://www.transport.gov.scot/publication/forth-replacement-crossing-sustainability-appraisal-and-carbon-managementreport/j11364-17/ — primary steel 35.3 MJ/kg and 2.75 kg CO2/kg, historical ICE/HA factors.
+- Energy and carbon estimation in construction and maintenance of pavements using conventional and alternative materials: a comparative analysis: https://pmc.ncbi.nlm.nih.gov/articles/PMC13484486/ — OPC 4.5 MJ/kg, 0.83 kg CO2/kg as published in its source table.
+- US EPA, Reuse and Recycling Opportunities and Demolition: https://www.epa.gov/large-scale-residential-demolition/reuse-and-recycling-opportunities-and-demolition — qualitative recovery pathways; not a quantitative scoring standard.
+- US EPA concrete products effluent guidance: https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=00000R66.TXT — mixing and washing water uses.
+- worldsteel circular economy: https://worldsteel.org/wider-sustainability/circular-economy/ — water recirculation/cooling in steel production.
+- EU glass BAT decision: https://eur-lex.europa.eu/eli/dec_impl/2012/134/oj/eng — cooling/cleaning water management in glass manufacturing.
+- Other default water routes are explicitly identified engineering assumptions in the scoring module, not published measured data.
+- Google AI Studio model documentation: https://aistudio.google.com/docs/models/gemini-4-hydrogen; SDK guidance https://docs.cloud.google.com/gemini/platform/models/guides/gemini-4-hydrogen.
 
-The other 12 rows are a draft starter catalogue covering cement/concrete, masonry, stone, steel, aluminium, timber and glass. Their numerical measurements and ratings are intentionally blank. These are not claimed to have completed Civil Engineering or Data Science validation.
-
-For each additional entry, collect a current product-specific EPD or comparable LCA source. Capture at least:
-
-- Declared/functional unit and product specification (grade, mix, thickness, strength, alloy, density, etc.).
-- Manufacturing site/country, geography and reference year.
-- Life-cycle modules and system boundary (e.g. A1–A3 vs cradle-to-gate), allocation and cut-off assumptions.
-- EPD programme, product category rules (PCR), verification status, issue date and validity.
-- Carbon impact indicator, energy, water, waste and end-of-life/recyclability indicators only where the source reports them.
-- Engineering suitability and limitations for intended application.
-
-Do not impute a missing value as zero. Do not turn kg CO₂/kg values into 1–10 ratings until Data Science documents the reference thresholds, scoring direction, normalization, recyclability rubric and approved weights.
-
-## 3. UAE regulatory and standards starter register
-
-### Federal Decree-Law No. 11 of 2024 on the Reduction of Climate Change Effects
-
-- Official source: [UAE Legislation](https://uaelegislation.gov.ae/en/legislations/2558)
-- The law sets a UAE climate framework. Article 6 addresses measurement, emissions inventories, periodic reporting and retention of records for sources identified by the Ministry and competent authorities.
-- The law entered into force on 30 May 2025; see [Library of Congress Global Legal Monitor](https://www.loc.gov/item/global-legal-monitor/2025-06-24/united-arab-emirates-climate-law-takes-effect-supplementing-national-emissions-strategy/) for the effective date and overview.
-- The app flags possible organisational/emissions-source relevance, not a material-level compliance status. Check the law, implementing decisions and the entity's designation.
-
-### Cabinet Resolution No. 67 of 2024 — National Register for Carbon Credits
-
-- Official source: [UAE Legislation](https://uaelegislation.gov.ae/en/legislations/2521)
-- The resolution concerns the National Register for Carbon Credits. Its provisions address registration, MRV and treatment of carbon credits. It is not a material recyclability score, EPD or product approval.
-- Do not imply that an app-calculated product footprint, avoided-emissions estimate or offset statement is automatically an approved credit in the UAE register.
-
-### Dubai Al Sa'fat — Dubai Green Building System
-
-- Official authority page: [Dubai Municipality](https://www.dm.gov.ae/municipality-business/al-safat-dubai-green-building-system/)
-- Dubai Municipality describes Al Sa'fat as the Dubai green building system and states mandatory requirements for new buildings to obtain at least the Silver Sa'fa, with additional requirements for higher performance levels.
-- This is building/project-level guidance. It should not be presented as a standalone certificate that an individual material is compliant.
-- Check the current edition and project-specific requirements with Dubai Municipality / the responsible authority.
-
-## 4. European Union reference
-
-### Regulation (EU) 2024/3110 — Construction Products Regulation (CPR)
-
-- European Commission overview: [Construction Products Regulation](https://single-market-economy.ec.europa.eu/sectors/construction/construction-products-regulation-cpr/cpr-overview_en)
-- Legal text: [EUR-Lex, Regulation (EU) 2024/3110](https://eur-lex.europa.eu/legal-content/EN/ALL/?uri=OJ%3AL_202403110)
-- Article 96 gives 8 January 2026 as the general application date, with specified provisions having earlier or later dates.
-- The Commission explains that CPR obligations are not automatically applicable to every product that could be described as a construction product: obligations apply where the relevant harmonised standard or European Assessment Document has been cited in the Official Journal. Member States retain rules for use/installation.
-- The app therefore asks users to verify the product family, intended use, cited technical specification and transition rules. It does not claim CPR compliance.
-
-## 5. International life-cycle and EPD references
-
-- [ISO 14040:2006](https://www.iso.org/standard/37456.html) — LCA principles and framework; ISO states this edition was reviewed and confirmed in 2022 and remains current.
-- [ISO 14044:2006](https://www.iso.org/standard/38498.html) — LCA requirements and guidelines; ISO states this edition was reviewed and confirmed in 2022 and remains current.
-- [ISO 14025:2026](https://www.iso.org/standard/87610.html) — current second edition, published June 2026, for environmental product declaration programmes and associated EPDs. It uses ISO 14040 and ISO 14044 in EPD development.
-- [International EPD System PCR 2019:14 v2.0.1](https://www.environdec.com/pcr-library/pcr_6b99d07c-4b75-4763-4485-08dd775d2e49) — construction-product category rules listed as EN 15804 compliant; the programme listing states version 2.0.1 and validity until 7 April 2030.
-
-These are methodological/EPD references, not all legal regulations. An EPD reports environmental information under declared assumptions; it is not by itself a product ranking or evidence that a product is environmentally preferable.
-
-## 6. Live AI integration — Google Gemini
-
-- The app uses Google's official `google-genai` Python SDK and the Gemini Interactions API.
-- Default model: `gemini-4-hydrogen` (configurable through `GEMINI_MODEL`). The repaired app uses the Python SDK GenerateContent method; see [Gemini API quickstart](https://ai.google.dev/gemini-api/docs/quickstart?lang=python) and [model catalogue](https://ai.google.dev/gemini-api/docs/models).
-- Google lists standard-tier Gemini 4 Hydrogen input/output tokens as free in its current [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), but project eligibility and rate limits apply.
-- Google states that content submitted under the free tier may be used to improve Google products. Do not submit confidential, personal, commercially sensitive or restricted information through the live AI feature. See Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms).
-- A Google AI Studio API key is required for live API requests. A Gemini app subscription does not automatically provide Gemini API access.
-- Without a key or available API access, the application uses local rule-based improvement prompts and labels them accordingly. It does not pretend that a live AI call occurred.
-
-## 7. Validation required before final submission
-
-1. Confirm the product categories and final 15 material variants with the full project team.
-2. Ask Civil Engineering to review technical suitability and limitations for each applicable construction material.
-3. Ask Data Science to confirm the final ratings, score thresholds, equal-weight decision, recyclability definition and data quality rules.
-4. Ask BBA to review the jurisdiction-specific legal summaries and identify any additional local requirements.
-5. Obtain comparable current EPD/LCA values and source documentation for the remaining materials.
-6. Test at least 10 real products/material configurations, record expected vs app-generated results, and retain reviewer sign-off.
-7. Update `data_status` only after the project team documents the validation.
-
-**Prepared for project integration only.** The team must independently verify all legal and technical information before relying on it.
+The research register and original material descriptions preserve their original evidence status. Numeric screening results are calculated, not stored as verified data. Legacy team-approved 3-score data cannot be silently mixed with this four-score rubric; a revised approved rubric and evidence are needed for a validated index. Do not use this prototype to certify compliance, environmental performance or structural suitability.

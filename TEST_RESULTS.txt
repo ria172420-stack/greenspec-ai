@@ -1,7 +1,3 @@
-GreenSpec AI — evidence-first assessment regression tests
-Executed in Python 3.13 on 9 December 2026. All Gemini calls in these tests are simulated; no authenticated calls or Streamlit browser tests were possible (dependencies unavailable).
-Python compileall completed successfully. The PFA PDF was generated and text-extracted: Score pending, data unavailable, 0.132 kg CO2/kg, 0.97 MJ/kg, UK 2011, cradle-to-gate and source-review labels all present.
-
 test_database_has_15_unique_entries (test_core.GreenSpecCoreTests.test_database_has_15_unique_entries) ... ok
 test_documented_approved_rating_fixture (test_core.GreenSpecCoreTests.test_documented_approved_rating_fixture) ... ok
 test_invalid_ratings_rejected (test_core.GreenSpecCoreTests.test_invalid_ratings_rejected) ... ok
@@ -21,7 +17,7 @@ test_dataset_revision_invalidates_recommendations (test_gemini.AssessmentTests.t
 test_material_specific_prompt (test_gemini.AssessmentTests.test_material_specific_prompt) ... ok
 test_no_key_or_opt_out (test_gemini.AssessmentTests.test_no_key_or_opt_out) ... ok
 test_pfa_assessment_and_pdf (test_gemini.AssessmentTests.test_pfa_assessment_and_pdf) ... ok
-test_prompt_exposes_pending_not_demo_values (test_gemini.AssessmentTests.test_prompt_exposes_pending_not_demo_values) ... ok
+test_prompt_exposes_estimates_not_demo_values (test_gemini.AssessmentTests.test_prompt_exposes_estimates_not_demo_values) ... ok
 test_regulatory_and_catalogue (test_gemini.AssessmentTests.test_regulatory_and_catalogue) ... ok
 test_retry_and_fallback (test_gemini.AssessmentTests.test_retry_and_fallback) ... ok
 test_empty_response (test_gemini.GeminiTests.test_empty_response) ... ok
@@ -31,8 +27,20 @@ test_model_and_configuration (test_gemini.GeminiTests.test_model_and_configurati
 test_override_model (test_gemini.GeminiTests.test_override_model) ... ok
 test_redaction (test_gemini.GeminiTests.test_redaction) ... ok
 test_timeout (test_gemini.GeminiTests.test_timeout) ... ok
+test_all_fifteen_complete_and_consistent (test_screening.ScreeningTests.test_all_fifteen_complete_and_consistent) ... ok
+test_anchors_and_monotonicity (test_screening.ScreeningTests.test_anchors_and_monotonicity) ... ok
+test_api_failure_preserves_all_five (test_screening.ScreeningTests.test_api_failure_preserves_all_five) ... ok
+test_custom_analog_explicit (test_screening.ScreeningTests.test_custom_analog_explicit) ... ok
+test_name_does_not_invent_impact (test_screening.ScreeningTests.test_name_does_not_invent_impact) ... ok
+test_new_row_family_analog (test_screening.ScreeningTests.test_new_row_family_analog) ... ok
+test_pfa_and_ggbs_change (test_screening.ScreeningTests.test_pfa_and_ggbs_change) ... ok
+test_proxy_does_not_claim_recycled_aluminium_savings (test_screening.ScreeningTests.test_proxy_does_not_claim_recycled_aluminium_savings) ... ok
+test_routes_change_score_and_invalidate (test_screening.ScreeningTests.test_routes_change_score_and_invalidate) ... ok
+test_unknown_requires_analog_not_random (test_screening.ScreeningTests.test_unknown_requires_analog_not_random) ... ok
 
 ----------------------------------------------------------------------
-Ran 29 tests in 0.171s
+Ran 39 tests in 0.511s
 
 OK
+
+Limitations: Streamlit and Google Gen AI SDK were not installed in this environment. Gemini requests were simulated; no live API or browser test was performed. All 15 catalogue materials were exercised in the assessment and PDF tests. Scientific validation of the project-defined rubric is outstanding.

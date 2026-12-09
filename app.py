@@ -32,6 +32,7 @@ from greenspec_ai import (DEFAULT_GEMINI_MODEL, REQUEST_TIMEOUT, generate_gemini
     classify_error, input_snapshot, fingerprint, invalidate_changed, request_recommendations)
 
 from greenspec_assessment import build_assessment, build_pdf_report, regulatory_subset
+from greenspec_scoring import screening, WATER_ROUTES, RECOVERY_ROUTES
 
 ROOT = Path(__file__).resolve().parent
 MATERIALS_FILE = ROOT / "materials.csv"
@@ -148,7 +149,7 @@ def kpi(label, number, note):
 
 def status_chip(status: str) -> str:
     if status in ("demo_only", "published_reference_team_review_pending"):
-        return '<span class="pill warn">Reference data only · score not approved</span>'
+        return '<span class="pill warn">Reference data · estimate only</span>'
     if status == "verified":
         return '<span class="pill">Team-verified</span>'
     return '<span class="pill warn">Research pending</span>'
@@ -157,7 +158,7 @@ def status_chip(status: str) -> str:
 # --------- LOAD DATA ---------
 try:
     import hashlib
-    data_revision = hashlib.sha256(b"".join(path.read_bytes() for path in (MATERIALS_FILE, RESEARCH_FILE, REGULATIONS_FILE))).hexdigest()
+    data_revision = hashlib.sha256(b"".join(path.read_bytes() for path in (MATERIALS_FILE, RESEARCH_FILE, REGULATIONS_FILE, ROOT / "greenspec_scoring.py"))).hexdigest()
     materials = get_materials(data_revision)
     regulations = get_regulations(data_revision)
     research = get_research(data_revision)
@@ -166,7 +167,7 @@ except Exception as exc:
     st.stop()
 
 materials["display_name"] = materials.apply(lambda r: f"{r['material']} — {r['variant']}", axis=1)
-materials["score"] = materials.apply(score_material, axis=1)
+materials["score"] = materials.apply(lambda row: screening(row)["score"], axis=1)
 # Also mask any future unapproved values in the downloadable active catalogue.
 materials[list(RATING_COLUMNS)] = pd.DataFrame([approved_ratings(row) for _, row in materials.iterrows()], columns=RATING_COLUMNS, index=materials.index)
 key_available = bool(find_api_key())
@@ -208,7 +209,7 @@ with st.sidebar:
             st.rerun()
     else:
         st.caption("API key not configured. Local guidance remains available.")
-    st.markdown(f"📊 **Approved indices** · {int(materials.score.notna().sum())} rows")
+    st.markdown(f"📊 **Estimated indices** · {int(materials.score.notna().sum())} rows")
     st.markdown(f"📖 **Reference-only entries** · {int(materials.data_status.eq('published_reference_team_review_pending').sum())} rows")
     st.markdown(f"📚 **Research pending** · {int((materials.data_status=='research_pending').sum())} rows")
     st.divider()
@@ -218,36 +219,36 @@ with st.sidebar:
 
 # Preserve the assessment widgets across workspace navigation without sharing across sessions.
 if page != "Assess a product":
-    for widget_key in ("assessment_product", "assessment_market", "assessment_use", "assessment_material", "assessment_process", "assessment_goals", "assessment_context", "assessment_live"):
+    for widget_key in ("assessment_product", "assessment_market", "assessment_use", "assessment_material", "assessment_process", "assessment_goals", "assessment_context", "assessment_live", "assessment_custom", "assessment_water_route", "assessment_recovery_route"):
         if widget_key in st.session_state:
             st.session_state[widget_key] = st.session_state[widget_key]
 
 if page == "Overview":
     hero()
-    pending_count = int(materials.score.isna().sum())
-    scored_count = int(materials.score.notna().sum())
+    pending_count = int(materials.data_status.ne("verified").sum())
+    scored_count = int(materials.data_status.eq("verified").sum())
     c1,c2,c3,c4 = st.columns(4)
     with c1: kpi("Material entries", len(materials), "Starter construction-material catalogue")
-    with c2: kpi("Approved indices", scored_count, "Documented rating evidence required")
-    with c3: kpi("Score pending", pending_count, "Incomplete or unapproved ratings")
+    with c2: kpi("Screening indices", len(materials), "All catalogue entries")
+    with c3: kpi("Not team-verified", pending_count, "Use estimated screening only")
     with c4: kpi("Guidance records", len(regulations), "UAE · EU · International standards")
 
     st.write("")
     left,right = st.columns([1.15,.85], gap="large")
     with left:
-        st.markdown('<div class="panel"><div class="panel-title">Explore the starter materials portfolio</div><div class="muted">Material entries are grouped by construction-material family. A score appears only when all three required 1–10 ratings are documented and team-approved.</div></div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel"><div class="panel-title">Explore the starter materials portfolio</div><div class="muted">Material entries are grouped by construction-material family. Every entry has a four-indicator screening estimate, with evidence limitations shown.</div></div>', unsafe_allow_html=True)
         cat_counts = materials.groupby("category").size().reset_index(name="Entries")
         fig = px.bar(cat_counts, x="Entries", y="category", orientation="h", text="Entries", color="category", color_discrete_sequence=["#2c7656","#82a95d","#b0c984","#4f8f84","#93b8aa"])
         fig.update_layout(showlegend=False, height=310, margin=dict(l=8,r=8,t=15,b=8), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color="#355448"), yaxis_title="", xaxis_title="Catalogue entries")
         st.plotly_chart(fig, use_container_width=True)
     with right:
         st.markdown('<div class="panel"><div class="panel-title">Data readiness</div><div class="muted">Where the data currently stands</div></div>', unsafe_allow_html=True)
-        reference_pending = int((materials.score.isna() & materials.data_status.eq("published_reference_team_review_pending")).sum())
-        readiness = pd.DataFrame({"Status":["Reference only","Other scores pending","Approved index"],"Rows":[reference_pending,pending_count-reference_pending,scored_count]})
-        fig2 = px.pie(readiness, names="Status", values="Rows", hole=.66, color="Status", color_discrete_map={"Reference only":"#d6a447","Other scores pending":"#87a99a","Approved index":"#28664d"})
+        reference_pending = int(materials.data_status.eq("published_reference_team_review_pending").sum())
+        readiness = pd.DataFrame({"Status":["Reference only","Proxy references","Team-reviewed source rows"],"Rows":[reference_pending,pending_count-reference_pending,scored_count]})
+        fig2 = px.pie(readiness, names="Status", values="Rows", hole=.66, color="Status", color_discrete_map={"Reference only":"#d6a447","Proxy references":"#87a99a","Team-reviewed source rows":"#28664d"})
         fig2.update_layout(height=260, margin=dict(l=4,r=4,t=5,b=5), paper_bgcolor="rgba(0,0,0,0)", legend=dict(orientation="h",y=-.08), font=dict(color="#355448"))
         st.plotly_chart(fig2, use_container_width=True)
-        st.info("Reference data can be useful for screening, but an index requires approved rating evidence. Historical references are not current UAE measurements.")
+        st.info("The index combines published historical references and explicit proxy rubrics. It is an estimate, not a current UAE measurement.")
 
     st.markdown("### Suggested workflow")
     steps = st.columns(4)
@@ -266,14 +267,19 @@ elif page == "Assess a product":
         market = st.selectbox("Target market / project location", ["UAE — Dubai", "UAE — Other emirate", "European Union", "International / exploratory"], key="assessment_market")
         product_use = st.selectbox("Intended application", ["Building structure", "External wall / façade", "Internal wall / partition", "Flooring / paving", "Roofing", "Glazing", "Other building component"], key="assessment_use")
     with b:
-        selected_label = st.selectbox("Main material / variant", materials.display_name.tolist(), key="assessment_material")
+        selected_label = st.selectbox("Main material / variant (or closest analog for a custom material)", materials.display_name.tolist(), key="assessment_material")
+        custom_material = st.text_input("Custom material name (optional)", key="assessment_custom", help="If not listed, enter the name and choose the closest comparable material above. The result is explicitly an analog estimate.")
         process = st.text_input("Manufacturing / construction process", placeholder="e.g. batching, casting, curing", key="assessment_process")
         goal = st.multiselect("Improvement priorities", ["Lower embodied carbon", "Improve recyclability / recovery", "Reduce energy use", "Reduce water use", "Reduce construction waste", "Improve durability / service life"], default=["Lower embodied carbon", "Improve recyclability / recovery"], key="assessment_goals")
+    with st.expander("Refine screening assumptions (optional)"):
+        water_route = st.selectbox("Water-use process", list(WATER_ROUTES), key="assessment_water_route")
+        recovery_route = st.selectbox("End-of-life recovery route", list(RECOVERY_ROUTES), key="assessment_recovery_route")
+        st.caption("These are assumptions for qualitative screening, not measured consumption or recycling rates.")
     context = st.text_area("Additional design context (optional)", placeholder="Location, product performance requirements, specification, supply constraints...", height=85, key="assessment_context")
     live_ai = st.checkbox("Use live Gemini AI when an API key is configured", value=True, key="assessment_live", help="Without a Gemini API key, GreenSpec uses transparent local rule-based guidance. Google may use free-tier prompts to improve its products, so do not enter personal or confidential information.")
     submitted = st.button("🌱 Analyse this design", type="primary", use_container_width=True)
     snapshot = input_snapshot(product, market, product_use, selected_label, process, goal, context, live_ai)
-    snapshot["data_revision"] = data_revision
+    snapshot.update(data_revision=data_revision, custom_material=custom_material.strip(), water_route=water_route, recovery_route=recovery_route)
     assessment_id = fingerprint(snapshot)
     if invalidate_changed(st.session_state, snapshot):
         st.info("Product details changed. Analyse this design again to refresh your assessment and recommendations.")
@@ -294,22 +300,21 @@ elif page == "Assess a product":
         st.markdown(f"**{escape(result['product'])}** · {escape(result['material'])} — {escape(result['variant'])}")
         st.caption(f"{result['market']} · {result['product_use']} · {result['process']} | Priorities: {', '.join(result['goal']) or 'None selected'}")
         st.caption(result["rating_status"])
-        if result["score"] is None:
-            st.info("Score pending: three documented team-approved ratings are required. Synthetic values are excluded; missing data is unknown, not zero.")
-        else:
-            st.success("Team-approved material index · not a measured environmental footprint")
-        if result.get("rating_evidence"):
-            with st.expander("Rating methodology and provenance"):
-                for field, value in result["rating_evidence"].items():
-                    st.write(f"{field.replace('_', ' ').title()}: {value}")
+        st.info("Estimated sustainability screening · 1–10 per indicator, higher is better. Carbon and energy use reference factors; water and recyclability are qualitative proxies, not measured consumption or recycling rates.")
+        with st.expander("Rating methodology and provenance", expanded=False):
+            st.write(result["scoring_method"])
+            for field, evidence in result["rating_evidence"].items():
+                st.markdown(f"**{field.title()}**")
+                for key, value in evidence.items():
+                    st.write(f"{key.replace('_', ' ').title()}: {value}")
         metric_cols = [*st.columns(3), *st.columns(3)]
         metric_values = [
-            ("Material index", f"{result['score']:.1f}/100" if result["score"] is not None else "Score pending"),
-            ("Carbon rating", f"{result['carbon']}/10" if pd.notna(result["carbon"]) else "Data unavailable"),
-            ("Recyclability", f"{result['recyclability']}/10" if pd.notna(result["recyclability"]) else "Data unavailable"),
-            ("Energy rating", f"{result['energy']}/10" if pd.notna(result["energy"]) else "Data unavailable"),
-            ("Water use", f"{result['raw_water']} L/kg" if result["raw_water"] is not None else "Not supplied"),
-            ("Waste", f"{result['raw_waste']} kg/kg" if result["raw_waste"] is not None else "Not supplied"),
+            ("Overall sustainability score", f"{result['score']:.1f}/100"),
+            ("Carbon impact (estimated)", f"{result['carbon']:.1f}/10"),
+            ("Recyclability (proxy)", f"{result['recyclability']:.1f}/10"),
+            ("Energy efficiency (estimated)", f"{result['energy']:.1f}/10"),
+            ("Water consumption (proxy)", f"{result['water']:.1f}/10"),
+            ("Waste reference", f"{result['raw_waste']} kg/kg" if result["raw_waste"] is not None else "Not measured"),
         ]
         for col,(label,value) in zip(metric_cols,metric_values):
             with col:
@@ -318,21 +323,16 @@ elif page == "Assess a product":
         pleft,pright = st.columns([1,1], gap="large")
         with pleft:
             st.markdown("#### Indicator profile")
-            indicator_values = pd.DataFrame({"Indicator":["Carbon","Recyclability","Energy"],"Rating":[result["carbon"],result["recyclability"],result["energy"]]}).dropna()
-            if indicator_values.empty:
-                st.info("No indicator ratings are available yet for this material.")
-            elif len(indicator_values) == 3:
-                fig = go.Figure(go.Scatterpolar(r=indicator_values.Rating.tolist(), theta=indicator_values.Indicator.tolist(), fill="toself", line=dict(color="#2b7959",width=3), fillcolor="rgba(109,166,124,.25)"))
-                fig.update_layout(polar=dict(radialaxis=dict(visible=True,range=[0,10],tickfont=dict(color="#698174")), angularaxis=dict(tickfont=dict(color="#355448"))), showlegend=False, height=300, margin=dict(l=35,r=35,t=30,b=25), paper_bgcolor="rgba(0,0,0,0)")
-                st.plotly_chart(fig,use_container_width=True)
-            else:
-                st.info("Some approved ratings are available; the complete profile and index remain pending.")
-            st.caption("Index = (C + R + E) / 3 × 10. Each approved rating is 1–10, higher is better; the index is not a measured footprint. See Method & data for details.")
+            indicator_values = pd.DataFrame({"Indicator":["Carbon","Recyclability","Energy","Water"],"Rating":[result["carbon"],result["recyclability"],result["energy"],result["water"]]})
+            fig = go.Figure(go.Scatterpolar(r=indicator_values.Rating.tolist(), theta=indicator_values.Indicator.tolist(), fill="toself", line=dict(color="#2b7959",width=3), fillcolor="rgba(109,166,124,.25)"))
+            fig.update_layout(polar=dict(radialaxis=dict(visible=True,range=[0,10],tickfont=dict(color="#698174")), angularaxis=dict(tickfont=dict(color="#355448"))), showlegend=False, height=300, margin=dict(l=35,r=35,t=30,b=25), paper_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig,use_container_width=True)
+            st.caption("Index = (C + R + E + W) / 4 × 10. Four equally weighted estimates; not a measured footprint.")
         with pright:
             st.markdown("#### Available raw reference data")
             st.caption(result["raw_data_status"])
             if all(result[k] is None for k in ("raw_carbon", "raw_energy", "raw_water", "raw_waste")):
-                st.info("Data unavailable: no numeric environmental reference values are available for this catalogue entry yet.")
+                st.info("No product-specific raw measurements supplied. The screening score uses the disclosed historical material analog.")
             else:
                 st.metric("Embodied carbon reference", f"{result['raw_carbon']} kg CO₂/kg" if result["raw_carbon"] is not None else "Not supplied")
                 st.metric("Embodied energy reference", f"{result['raw_energy']} MJ/kg" if result["raw_energy"] is not None else "Not supplied")
@@ -342,7 +342,7 @@ elif page == "Assess a product":
                 if result.get("source_url"):
                     st.markdown(f"[Open source reference]({result['source_url']})")
 
-            st.caption("Measured recyclability: Data unavailable in the supplied catalogue.")
+            st.caption("Measured recyclability and water consumption are not inferred from proxy ratings.")
 
         st.markdown("#### Improvement ideas")
         st.caption(f"For {result['product']} · {result['material']} — {result['variant']} · {result['product_use']}")
@@ -406,47 +406,50 @@ elif page == "Assess a product":
 
 elif page == "Material explorer":
     st.markdown("## Material explorer")
-    st.write("Search the construction-material starter catalogue, inspect evidence status and compare up to four entries. Blank ratings remain pending until the team provides approved inputs.")
+    st.write("Search the construction-material starter catalogue, inspect evidence status and compare up to four entries. All catalogue entries have estimated screening indices; source status remains separate.")
     qcol, ccol, scol = st.columns([1.5,1,1])
     with qcol: search = st.text_input("Search materials", placeholder="Search steel, concrete, timber…")
     with ccol: category = st.selectbox("Material family", ["All"] + sorted(materials.category.unique().tolist()))
-    with scol: status_filter = st.selectbox("Data status", ["All", "Reference only", "Score pending", "Approved index"])
+    with scol: status_filter = st.selectbox("Data status", ["All", "Reference only", "Proxy reference", "Team-reviewed source"])
     shown = materials.copy()
     if search:
         mask = shown[["material","variant","category","description"]].astype(str).agg(" ".join,axis=1).str.contains(search,case=False,na=False)
         shown = shown[mask]
     if category != "All": shown = shown[shown.category.eq(category)]
     if status_filter == "Reference only": shown = shown[shown.data_status.eq("published_reference_team_review_pending")]
-    if status_filter == "Score pending": shown = shown[shown.score.isna()]
-    if status_filter == "Approved index": shown = shown[shown.score.notna()]
+    if status_filter == "Proxy reference": shown = shown[shown.data_status.eq("research_pending")]
+    if status_filter == "Team-reviewed source": shown = shown[shown.data_status.eq("verified")]
     st.caption(f"Showing {len(shown)} of {len(materials)} material entries")
     display = shown[["material_id","category","material","variant","score","data_status","carbon_kg_co2_per_kg","energy_mj_per_kg","water_l_per_kg","waste_kg_per_kg","geography","life_cycle_boundary","reference_year","raw_data_status"]].copy()
-    display["score"] = display.score.apply(lambda x: f"{x:.1f}/100" if pd.notna(x) else "Score pending")
+    display["score"] = display.score.apply(lambda x: f"{x:.1f}/100 (estimated)")
     display["data_status"] = display.data_status.apply(data_status_label)
-    display = display.rename(columns={"material_id":"ID","category":"Family","material":"Material","variant":"Variant","score":"Index","data_status":"Data status","carbon_kg_co2_per_kg":"kg CO₂/kg","energy_mj_per_kg":"MJ/kg","water_l_per_kg":"Water L/kg","waste_kg_per_kg":"Waste kg/kg","geography":"Geography","life_cycle_boundary":"Boundary","reference_year":"Year","raw_data_status":"Raw evidence status"})
-    st.dataframe(display.astype(object).where(pd.notna(display), "Data unavailable").astype(str), use_container_width=True, hide_index=True)
+    display = display.rename(columns={"material_id":"ID","category":"Family","material":"Material","variant":"Variant","score":"Estimated index","data_status":"Data status","carbon_kg_co2_per_kg":"kg CO₂/kg","energy_mj_per_kg":"MJ/kg","water_l_per_kg":"Water L/kg","waste_kg_per_kg":"Waste kg/kg","geography":"Geography","life_cycle_boundary":"Boundary","reference_year":"Year","raw_data_status":"Raw evidence status"})
+    st.dataframe(display.astype(object).where(pd.notna(display), "Not measured / supplied").astype(str), use_container_width=True, hide_index=True)
 
     st.markdown("### Compare materials")
     options = materials.display_name.tolist()
     chosen = st.multiselect("Select up to four materials", options, default=options[:3], max_selections=4)
     compare = materials[materials.display_name.isin(chosen)].copy()
     if not compare.empty:
-        scorechart = compare[compare.score.notna()][["display_name","score"]].rename(columns={"display_name":"Material","score":"Material index"}).copy()
+        scorechart = compare[compare.score.notna()][["display_name","score"]].rename(columns={"display_name":"Material","score":"Estimated index"}).copy()
         if not scorechart.empty:
-            fig = px.bar(scorechart, x="Material index", y="Material", orientation="h", color="Material index", color_continuous_scale=["#e8dba9","#93b98c","#28664d"], range_color=[0,100])
+            fig = px.bar(scorechart, x="Estimated index", y="Material", orientation="h", color="Estimated index", color_continuous_scale=["#e8dba9","#93b98c","#28664d"], range_color=[0,100])
             fig.update_layout(height=max(250, 65*len(scorechart)), margin=dict(l=5,r=5,t=15,b=5), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", coloraxis_showscale=False, xaxis_range=[0,100])
             st.plotly_chart(fig,use_container_width=True)
         else:
-            st.info("None of the selected materials has a complete approved rating set, so there is no score chart to display.")
+            st.info("Choose materials to compare screening estimates.")
         if compare.score.isna().any():
-            st.caption("Materials with pending ratings are omitted from the score chart. Their missing values are not treated as zero.")
+            st.caption("Only comparable screening assumptions should be compared.")
         st.markdown("#### Reference indicators (not a ranking)")
         ref_table = compare[["display_name", "carbon_kg_co2_per_kg", "energy_mj_per_kg", "geography", "reference_year", "life_cycle_boundary", "raw_data_status"]].rename(columns={"display_name":"Material", "carbon_kg_co2_per_kg":"kg CO₂/kg", "energy_mj_per_kg":"MJ/kg", "geography":"Geography", "reference_year":"Year", "life_cycle_boundary":"Boundary", "raw_data_status":"Evidence status"})
-        st.dataframe(ref_table.astype(object).where(pd.notna(ref_table), "Data unavailable").astype(str), hide_index=True, use_container_width=True)
+        st.dataframe(ref_table.astype(object).where(pd.notna(ref_table), "Not measured / supplied").astype(str), hide_index=True, use_container_width=True)
         st.caption("Do not interpret these raw figures as a ranking: functional performance, geography, age and scope must be comparable.")
         for _,r in compare.iterrows():
             with st.expander(f"{r.material} — {r.variant}"):
                 st.write(r.description)
+                st.caption(screening(r)["rating_status"])
+                for field, evidence in screening(r)["rating_evidence"].items():
+                    st.write(f"{field.title()}: {evidence['basis']} — {evidence['reference']}")
                 st.markdown(f"**Possible design opportunity:** {r.sustainable_design_opportunity}")
                 st.markdown(f"**Engineering validation:** {r.engineering_checks}")
                 st.markdown(f"**Evidence status:** {data_status_label(r.data_status)}")
@@ -484,14 +487,15 @@ elif page == "Regulatory guide":
 
 elif page == "Method & data":
     st.markdown("## Method, evidence & data quality")
-    st.markdown("### Current provisional material index")
-    st.latex(r"\text{Material Index} = \frac{C + R + E}{3} \times 10")
-    st.write("C = carbon rating, R = recyclability rating, E = energy rating. Each rating must be numeric from 1 to 10; higher is better. The three inputs receive equal one-third weight. The result is rounded to one decimal and ranges from 10 to 100.")
-    st.warning("This is the provisional scoring rule supplied by Data Science. Only documented team-approved inputs are used. The original synthetic inputs were removed. The formula is not a standardised LCA score or measured carbon footprint.")
+    st.markdown("### Estimated screening index (v2)")
+    st.latex(r"\text{Index} = \frac{C + R + E + W}{4} \times 10")
+    st.write("Four equally weighted 1–10 ratings, higher is better. Carbon and energy use a fixed log scale: carbon 0.05–20 kg CO2/kg; energy 0.5–200 MJ/kg. Values outside these anchors are clipped. These are project-defined screening anchors, not standard or regulatory thresholds.")
+    st.write("Recovery: 2 difficult, 5 conditional/downcycling, 8 established/separable. Water: 3 incorporated/curing, 5 wet processing/cooling/washing, 8 predominantly dry fabrication. These are ordinal proxies, not measured percentages or litres. Default routes are assumptions; users can refine them.")
+    st.warning("This is a preliminary estimate, not a certified LCA or approved scientific scoring method. Historic per-kg references do not establish performance for a functional unit or current UAE production.")
     t1,t2,t3 = st.columns(3)
     with t1: st.metric("All ratings = 1", "10.0/100")
     with t2: st.metric("All ratings = 10", "100.0/100")
-    with t3: st.metric("Any rating missing", "Score pending")
+    with t3: st.metric("Each indicator weight", "25%")
     st.markdown("### Evidence status");
     status_summary = materials.groupby("data_status").size().reset_index(name="Rows")
     status_summary["Status"] = status_summary.data_status.apply(data_status_label)
@@ -501,10 +505,10 @@ elif page == "Method & data":
     st.dataframe(research[["material_id","material","variant","embodied_carbon_kg_CO2_per_kg","embodied_energy_MJ_per_kg","life_cycle_boundary","geography","reference_year","data_status","engineering_review_status"]],use_container_width=True,hide_index=True)
     st.markdown("### Data rules enforced in this build")
     rules = [
-        "Missing ratings are treated as unknown and produce Score pending; they are never replaced with zero.",
+        "Missing raw factors use a documented material-family analog, not zero or random values.",
         "Ratings outside 1–10 or non-numeric values are rejected at data load / calculation.",
-        "Raw kg CO₂/kg and MJ/kg figures are displayed separately and are not automatically translated into 1–10 ratings.",
-        "A rating must have verified status plus a source, rubric, reviewer, review date, geography, reference year and boundary. This is a team-review gate, not independent scientific certification.",
+        "Raw reference figures remain separate from their derived log-scale screening scores.",
+        "Legacy three-indicator approved ratings are not silently mixed into the new four-indicator rubric.",
         "Comparisons require matching declared unit, geography, reference year, product specification and life-cycle boundary.",
         "Engineering review is required before substituting construction materials or mix designs.",
     ]
