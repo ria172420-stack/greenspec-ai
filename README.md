@@ -8,7 +8,7 @@ A Streamlit decision-support prototype for exploring construction-material optio
 - **15-entry construction-material starter catalogue** across concrete, masonry, metals, timber, and glass.
 - **Data Science scoring integration** using the supplied equal-weight rule: average the carbon, recyclability, and energy ratings (each 1–10), then multiply by 10 and round to one decimal.
 - **Missing-data handling**: incomplete ratings show `Score pending`; invalid non-numeric or out-of-range ratings are rejected.
-- **Separate raw research log**: historical UK cradle-to-gate values for the three concrete pilot variants are shown separately from synthetic demo ratings.
+- **Separate raw research log**: historical UK cradle-to-gate values for the three concrete pilot variants are shown as reference data; synthetic demo ratings are excluded.
 - **AI suggestions**: optional Google Gemini API integration using the official `google-genai` Python SDK and GenerateContent API. Without a key, the app uses clearly labelled local rule-based prompts and makes no API request.
 - **Responsive assessment flow**: product scores, charts, regulatory screening and reports appear first using local processing. Live Gemini recommendations run only when the user clicks a separate button and the API call has a 45-second request budget; local guidance remains available if Gemini is slow or unavailable.
 - **Regulatory relevance guide** for UAE, Dubai, EU and international LCA/EPD standards, with source links and applicability caveats.
@@ -98,16 +98,16 @@ Official references: [Gemini API quickstart](https://ai.google.dev/gemini-api/do
 ### Active file: `materials.csv`
 
 - Contains 15 catalogue entries.
-- Three concrete variants contain synthetic ratings from the Data Science handoff, marked `demo_only`.
-- The remaining 12 catalogue entries have blank ratings and are marked `research_pending`.
-- These three demo ratings reproduce the supplied handoff's expected test results: 50.0, 70.0 and 83.3.
+- Three concrete variants contain historical published references, marked `published_reference_team_review_pending`.
+- The remaining 12 catalogue entries are `research_pending`.
+- All 15 active rating triples are blank. The original synthetic values have been removed; the index stays pending until approved inputs exist.
 
 ### Research file: `materials_research.csv`
 
 - Keeps raw environmental measurements separate from the scoring ratings.
 - The three concrete rows reproduce the data received in the DSE handoff: 0.159 / 0.132 / 0.101 kg CO₂ per kg and 1.11 / 0.97 / 0.88 MJ per kg.
 - Those are historical UK references from 2011 with a cradle-to-gate boundary. Water, waste and recyclability research fields remain blank.
-- The figures are not assumed to represent UAE supply chains or all concrete mixes, and they are not used to calculate the synthetic ratings.
+- The figures are not assumed to represent UAE supply chains or all concrete mixes, and they are not used to calculate ratings without an approved rubric.
 - The remaining 12 catalogue rows are research placeholders; they have no invented numerical values.
 
 ### Before calling anything final / verified
@@ -117,7 +117,7 @@ Official references: [Gemini API quickstart](https://ai.google.dev/gemini-api/do
 - Have Data Science approve the score thresholds/rubric, equal weights, recyclability definition and data quality rules.
 - Collect comparable, current, product-specific EPDs or LCA data. Record declared unit, geography, reference year, life-cycle modules/boundary, product specification, programme/PCR and verification.
 - Add water, waste and end-of-life evidence only when sourced on a comparable basis.
-- Replace demo ratings only after branch review. Set `data_status=verified` only when the team has documented validation. Do not infer ratings from the raw carbon/energy values.
+- Supply approved ratings only after branch review. Set `data_status=verified` only with documented validation and fill every required `rating_*` provenance field (see below). Do not infer ratings from the raw carbon/energy values.
 
 ## Scoring method
 
@@ -152,11 +152,11 @@ Or install pytest separately and run `pytest`.
 ## Current limitations (intentional and transparent)
 
 - The final 15-material list has not yet been confirmed by the full project group. This build includes a practical **starter list**, not a claim of group approval.
-- Only three variants have historical raw data from the handoff, and their three score ratings are synthetic demo inputs.
+- Only three variants have historical raw data from the handoff; none has a complete approved rating set.
 - Twelve material entries are catalogue placeholders with scores and raw measurements pending. They are not presented as research-complete.
 - The app is initially scoped to construction/building materials because the available pilot data are concrete variants. Additional product categories should be added only after the project group confirms scope and supplies relevant sources.
 - Live Gemini functionality requires a Google AI Studio Gemini API key and eligible project access. The default model is `gemini-4-hydrogen`; without a key or free-tier access, rule-based prompts keep the app usable.
-- The app has not been externally hosted or deployed. It is ready to run locally in VS Code; deployment is a separate step requiring the team's hosting account and configuration.
+- This update has not been deployed or browser-tested here. The existing Streamlit deployment can be updated using the deployment guide.
 
 ## Gemini repair (9 December 2026)
 
@@ -169,3 +169,11 @@ Input widgets update independently of the Analyse button; a changed, committed f
 **Testing:** `python -m unittest discover -s tests -v`. The automated results in TEST_RESULTS.txt are offline tests with simulated API responses, not live validation. In this repair environment Streamlit and google-genai were not installed and dependency installation was blocked by DNS/network access. Full browser/SDK and authenticated testing must be performed after deployment. See DEPLOYMENT_GUIDE.md for the exact acceptance checks.
 
 Google documentation: https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen and https://googleapis.github.io/python-genai/.
+
+## Evidence-first assessment update
+
+The initial assessment runs locally, regardless of Gemini availability. All existing synthetic rating triples were removed from the active CSV. Historical references are displayed with their original units, source, geography, year, boundary and review status. No verified rating set was supplied in the ZIP, so all 15 indices currently show Score pending.
+
+To enable a real index after Data Science and Civil Engineering review, populate `carbon_score`, `recyclability_score`, `energy_score` with approved 1–10 higher-is-better ratings and set `data_status=verified`. Supply all seven metadata fields: `rating_source` (document/link and version), `rating_method` (documented normalization thresholds, recyclability rubric, weighting and indicator definitions), `rating_reviewed_by`, `rating_review_date`, `rating_geography`, `rating_reference_year`, and `rating_boundary` (including declared unit and scope). The code enforces presence and approval status, not scientific validity of the underlying evidence. Partial approved ratings may be displayed but cannot produce an index. Never mark synthetic or estimated ratings verified. Update the research log and active catalogue consistently; the raw data review status is separate.
+
+The application fingerprints product inputs and the current material/research/regulation CSV contents. A change to either invalidates the old assessment and Gemini response. Gemini receives null for unavailable ratings and cannot write into the local assessment. The report and downloads follow the same rules. No API or Secrets change is required for this update.

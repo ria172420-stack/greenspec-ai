@@ -1,28 +1,27 @@
-GreenSpec AI repair — validation results, 9 December 2026
-Scope: local Python 3.13; original data files; simulated provider calls.
+GreenSpec AI — evidence-first assessment regression tests
+Executed in Python 3.13 on 9 December 2026. All Gemini calls in these tests are simulated; no authenticated calls or Streamlit browser tests were possible (dependencies unavailable).
+Python compileall completed successfully. The PFA PDF was generated and text-extracted: Score pending, data unavailable, 0.132 kg CO2/kg, 0.97 MJ/kg, UK 2011, cradle-to-gate and source-review labels all present.
 
-PASS: 24 automated tests (11 existing core/data tests, 13 updated provider and assessment tests).
-PASS: Python compilation for the app and helper modules.
-PASS: actual ReportLab PDF byte generation for demo PFA, GGBS, steel and pending scores, including simulated Gemini and local guidance.
-PASS: request configuration, timeout cancellation, error classification, key redaction, input invalidation, duplicate success guard, failure fallback, retry, material-specific prompt contents and regulatory filtering.
-NOT RUN: authenticated Gemini request, real SDK transport, Streamlit UI/browser rendering, full interactive material explorer/regulatory pages and production deployment. Dependencies streamlit and google-genai were absent; installation failed due to network/DNS restrictions. No API key was requested or used. The real provider must be verified using the deployment guide.
-
-Actual unittest output:
 test_database_has_15_unique_entries (test_core.GreenSpecCoreTests.test_database_has_15_unique_entries) ... ok
-test_demo_expected_scores (test_core.GreenSpecCoreTests.test_demo_expected_scores) ... ok
-test_demo_rows_keep_source_link_and_raw_fields_separate (test_core.GreenSpecCoreTests.test_demo_rows_keep_source_link_and_raw_fields_separate) ... ok
+test_documented_approved_rating_fixture (test_core.GreenSpecCoreTests.test_documented_approved_rating_fixture) ... ok
 test_invalid_ratings_rejected (test_core.GreenSpecCoreTests.test_invalid_ratings_rejected) ... ok
+test_legacy_synthetic_and_provisional_inputs_are_blocked (test_core.GreenSpecCoreTests.test_legacy_synthetic_and_provisional_inputs_are_blocked) ... ok
 test_missing_input_is_pending (test_core.GreenSpecCoreTests.test_missing_input_is_pending) ... ok
+test_no_synthetic_scores_in_active_catalogue (test_core.GreenSpecCoreTests.test_no_synthetic_scores_in_active_catalogue) ... ok
 test_offline_guidance_is_transparent_and_material_specific (test_core.GreenSpecCoreTests.test_offline_guidance_is_transparent_and_material_specific) ... ok
-test_only_three_demo_rated_entries (test_core.GreenSpecCoreTests.test_only_three_demo_rated_entries) ... ok
+test_reference_rows_keep_source_link_and_raw_fields_separate (test_core.GreenSpecCoreTests.test_reference_rows_keep_source_link_and_raw_fields_separate) ... ok
 test_regulation_register_has_jurisdictions (test_core.GreenSpecCoreTests.test_regulation_register_has_jurisdictions) ... ok
 test_research_pending_ratings_stay_blank (test_core.GreenSpecCoreTests.test_research_pending_ratings_stay_blank) ... ok
 test_score_extremes (test_core.GreenSpecCoreTests.test_score_extremes) ... ok
 test_source_register_is_structured (test_core.GreenSpecCoreTests.test_source_register_is_structured) ... ok
+test_three_reference_only_entries (test_core.GreenSpecCoreTests.test_three_reference_only_entries) ... ok
 test_all_input_changes_invalidate (test_gemini.AssessmentTests.test_all_input_changes_invalidate) ... ok
+test_assessment_stays_independent_of_api (test_gemini.AssessmentTests.test_assessment_stays_independent_of_api) ... ok
+test_dataset_revision_invalidates_recommendations (test_gemini.AssessmentTests.test_dataset_revision_invalidates_recommendations) ... ok
 test_material_specific_prompt (test_gemini.AssessmentTests.test_material_specific_prompt) ... ok
 test_no_key_or_opt_out (test_gemini.AssessmentTests.test_no_key_or_opt_out) ... ok
 test_pfa_assessment_and_pdf (test_gemini.AssessmentTests.test_pfa_assessment_and_pdf) ... ok
+test_prompt_exposes_pending_not_demo_values (test_gemini.AssessmentTests.test_prompt_exposes_pending_not_demo_values) ... ok
 test_regulatory_and_catalogue (test_gemini.AssessmentTests.test_regulatory_and_catalogue) ... ok
 test_retry_and_fallback (test_gemini.AssessmentTests.test_retry_and_fallback) ... ok
 test_empty_response (test_gemini.GeminiTests.test_empty_response) ... ok
@@ -34,6 +33,6 @@ test_redaction (test_gemini.GeminiTests.test_redaction) ... ok
 test_timeout (test_gemini.GeminiTests.test_timeout) ... ok
 
 ----------------------------------------------------------------------
-Ran 24 tests in 0.127s
+Ran 29 tests in 0.171s
 
 OK

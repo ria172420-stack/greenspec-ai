@@ -2,7 +2,7 @@
 
 **Research snapshot:** 8 December 2026  
 **Initial app scope:** construction and building materials  
-**Evidence status:** starter catalogue; only three historical raw-reference rows; all three rating triples are synthetic demo inputs.
+**Evidence status:** starter catalogue; only three historical raw-reference rows; no approved rating triples; synthetic integration values removed from the active catalogue.
 
 ## 1. Data supplied by Data Science
 
@@ -18,13 +18,13 @@ The three concrete raw-data records in `materials_research.csv` were transferred
 
 The source handoff states that water, waste and recyclability values are blank. These values are historical UK references, not current UAE supplier-specific product declarations. They must not be compared directly with data using different functional/declared units, geographical grids, concrete mix strengths, product specifications or life-cycle boundaries.
 
-The 1–10 ratings in `materials.csv` are the synthetic integration-test inputs supplied in `materials_demo.csv`:
+The previous `materials.csv` contained the following historical synthetic integration-test inputs (listed here only for audit, not used by the application):
 
 - Baseline: carbon 5, recyclability 6, energy 4 → 50.0/100
 - 25% PFA: carbon 7, recyclability 8, energy 6 → 70.0/100
 - 50% GGBS: carbon 9, recyclability 8, energy 8 → 83.3/100
 
-They are not derived from the carbon or energy figures. They remain labelled `demo_only` in the data and in the application.
+They are not derived from the carbon or energy figures. They have been removed from the active catalogue. The three entries now show published reference / team review pending.
 
 ## 2. Additional catalogue entries
 
@@ -85,7 +85,7 @@ These are methodological/EPD references, not all legal regulations. An EPD repor
 ## 6. Live AI integration — Google Gemini
 
 - The app uses Google's official `google-genai` Python SDK and the Gemini Interactions API.
-- Default model: `gemini-4-hydrogen` (configurable through `GEMINI_MODEL`). The current Google quickstart demonstrates the Python SDK and Interactions API; see [Gemini API quickstart](https://ai.google.dev/gemini-api/docs/quickstart?lang=python) and [model catalogue](https://ai.google.dev/gemini-api/docs/models).
+- Default model: `gemini-4-hydrogen` (configurable through `GEMINI_MODEL`). The repaired app uses the Python SDK GenerateContent method; see [Gemini API quickstart](https://ai.google.dev/gemini-api/docs/quickstart?lang=python) and [model catalogue](https://ai.google.dev/gemini-api/docs/models).
 - Google lists standard-tier Gemini 4 Hydrogen input/output tokens as free in its current [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), but project eligibility and rate limits apply.
 - Google states that content submitted under the free tier may be used to improve Google products. Do not submit confidential, personal, commercially sensitive or restricted information through the live AI feature. See Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 - A Google AI Studio API key is required for live API requests. A Gemini app subscription does not automatically provide Gemini API access.

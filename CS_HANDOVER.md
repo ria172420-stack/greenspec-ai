@@ -6,7 +6,7 @@
 - Product assessment form with application, market, process and design-priority inputs.
 - Material catalogue and searchable material explorer.
 - Provisional scoring engine matching the DSE handoff exactly.
-- Input validation, score-pending handling and synthetic-demo warnings.
+- Input validation, score-pending handling and approved-rating evidence gate.
 - Raw research values displayed separately from rating inputs.
 - Google Gemini API integration using the official `google-genai` SDK / GenerateContent API, configurable model ID, sidebar connection test and local rule-based fallback.
 - Jurisdiction-based regulatory relevance screening for UAE, Dubai, EU and international references.
@@ -19,7 +19,7 @@
 ## Evidence integrated
 
 - Three concrete variants and their raw carbon / energy references came from the Data Science handoff.
-- The three 1–10 rating triples are kept exactly as synthetic demo data.
+- The three original synthetic rating triples are removed from the live catalogue. All indices remain pending until approved rating evidence is provided.
 - Twelve other material entries are a draft catalogue only; their raw environmental data and ratings are blank and pending research.
 - The regulatory register includes source-linked references from UAE Legislation, Dubai Municipality, EUR-Lex / European Commission, ISO and the International EPD System.
 
@@ -27,7 +27,7 @@
 
 | Branch | Sign-off / contribution still needed |
 |---|---|
-| Data Science | Approve final indicator definitions, score thresholds/rubrics, recyclability definition and weights; replace demo ratings only after documented validation; complete comparable measurements. |
+| Data Science | Approve final indicator definitions, score thresholds/rubrics, recyclability definition and weights; provide ratings only after documented validation; complete comparable measurements. |
 | Civil Engineering | Validate the final material list, applications, technical suitability, performance trade-offs and local construction requirements. |
 | BBA | Review legal scope/applicability, add relevant local/project requirements, and approve the regulatory summaries before external use. |
 | Applied Psychology | Evaluate usability with target users, analyse the optional session feedback export and provide improvements to the interface and explanations. |

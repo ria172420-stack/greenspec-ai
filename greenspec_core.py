@@ -12,6 +12,7 @@ import math
 import pandas as pd
 
 RATING_COLUMNS = ("carbon_score", "recyclability_score", "energy_score")
+RATING_EVIDENCE_FIELDS = ("rating_source", "rating_method", "rating_reviewed_by", "rating_review_date", "rating_geography", "rating_reference_year", "rating_boundary")
 REQUIRED_COLUMNS = {"material_id", "material", *RATING_COLUMNS, "data_status"}
 
 
@@ -33,8 +34,9 @@ def load_materials(path: str | Path) -> pd.DataFrame:
         raise ValueError("Every row must have a material name")
 
     for col in RATING_COLUMNS:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-        invalid = df[col].notna() & ~df[col].between(1, 10)
+        original = df[col]
+        df[col] = pd.to_numeric(original, errors="coerce")
+        invalid = (original.notna() & df[col].isna() & original.astype(str).str.strip().ne("")) | (df[col].notna() & ~df[col].between(1, 10))
         if invalid.any():
             rows = ", ".join(str(i + 2) for i in df.index[invalid])
             raise ValueError(f"{col} must be between 1 and 10 (CSV row(s): {rows})")
@@ -60,13 +62,48 @@ def calculate_score(carbon: Any, recyclability: Any, energy: Any) -> float | Non
     return round(sum(cleaned) / 3 * 10, 1)
 
 
+def rating_evidence(row):
+    """Return provenance only for team-approved ratings with documented evidence.
+
+    This is an administrative gate, not independent scientific validation.
+    """
+    if str(row.get("data_status", "")).strip().lower() != "verified":
+        return None
+    evidence = {}
+    for key in RATING_EVIDENCE_FIELDS:
+        value = row.get(key)
+        if value is None or pd.isna(value) or not str(value).strip():
+            return None
+        if str(value).strip().lower() in {"pending", "unknown", "n/a", "none", "not supplied", "demo", "synthetic", "unavailable"}:
+            return None
+        evidence[key] = str(value).strip()
+    return evidence
+
+
+def approved_ratings(row):
+    """Never expose synthetic, provisional or undocumented numerical ratings."""
+    if rating_evidence(row) is None:
+        return (None, None, None)
+    values = []
+    for col in RATING_COLUMNS:
+        value = row.get(col)
+        if value is None or pd.isna(value):
+            values.append(None)
+        else:
+            number = float(value)
+            if not math.isfinite(number) or not 1 <= number <= 10:
+                raise ValueError("Approved ratings must be within 1–10")
+            values.append(number)
+    return tuple(values)
+
+
 def score_material(row: pd.Series | dict[str, Any]) -> float | None:
-    return calculate_score(*(row.get(col) for col in RATING_COLUMNS))
+    return calculate_score(*approved_ratings(row))
 
 
 def data_status_label(status: str) -> str:
     labels = {
-        "demo_only": "Demo ratings — synthetic",
+        "demo_only": "Legacy demo inputs — excluded",
         "verified": "Team-verified ratings",
         "research_pending": "Research pending",
         "published_reference_team_review_pending": "Published reference — team review pending",
@@ -85,7 +122,7 @@ def rule_based_suggestions(material: str, process: str, product: str) -> list[di
             {
                 "title": "Evaluate lower-clinker binder options",
                 "why": "For suitable concrete mixes, assess supplementary cementitious materials such as GGBS or PFA where locally available and permitted by the applicable mix specification.",
-                "check": "Confirm local supply, mix design, strength development, curing, durability exposure class and applicable product standards. Do not assume the demo ratings prove a benefit for your project.",
+                "check": "Confirm local supply, mix design, strength development, curing, durability exposure class and applicable product standards. Do not assume historical reference values prove a benefit for your project.",
             },
             {
                 "title": "Assess recycled aggregate content",
